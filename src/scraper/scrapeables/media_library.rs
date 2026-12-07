@@ -3,13 +3,14 @@ use reqwest::Client;
 use reqwest::Url;
 use uuid::Uuid;
 
+use crate::ecampus::base_url;
 use crate::scraper::scrapable::{build_scrapeable, Scrapeable};
 use crate::scraper::scrape_object::ScrapeObject;
 use crate::scraper::scrape_options::ScrapeOptions;
 use crate::scraper::scrape_type::ScrapeType;
 use crate::scraper::scrapeables::request::request_page;
-use crate::ecampus::base_url;
 use crate::utils::sanitize::sanitize_name;
+use crate::utils::{between, selector};
 
 #[derive(Debug)]
 pub struct IliasMediaLibrary {
@@ -40,26 +41,16 @@ impl Scrapeable for IliasMediaLibrary {
 
         let text = request_page(self.url.as_str(), client).await?;
 
-        let start = text
-            .find("url: '/ilias.php")
-            .context("Failed to find the start of the media library url in the page text")?
-            + "url: '".len();
-        let end = text[start..]
-            .find("&async=true'")
-            .context("Failed to find the end of the media library url in the page text")?
-            + start
-            + "&async=true".len();
-
-        let async_url = base_url()
-            .join(&text[start..end])
+        let query = between(&text, "url: '/ilias.php", "&async=true'")
+            .context("Failed to find the media library url in the page text")?;
+        let async_url = base_url()?
+            .join(&format!("ilias.php{}&async=true", query))
             .context("Invalid media library url")?;
 
         let text = request_page(async_url.as_str(), client).await?;
         let document = scraper::Html::parse_document(&text);
 
-        // table
-        let table_selector = scraper::Selector::parse("table.table>tbody>tr").unwrap();
-        //println!("Table item amount: {}", document.select(&table_selector).count());
+        let table_selector = selector("table.table>tbody>tr")?;
 
         let links: Vec<Box<dyn Scrapeable + Send + Sync>> = document
             .select(&table_selector)
@@ -91,13 +82,7 @@ impl Scrapeable for IliasMediaLibrary {
                     sanitize_name(title_name).trim(),
                     sanitize_name(date.trim().to_owned()).trim()
                 );
-                build_scrapeable(
-                    idx,
-                    result.id.into(),
-                    url,
-                    title,
-                    scrape_options,
-                )
+                build_scrapeable(idx, result.id.into(), url, title, scrape_options)
             })
             .collect();
 

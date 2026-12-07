@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use crate::scraper::scrapeables::request::request_page;
 use crate::utils::sanitize::sanitize_name;
+use crate::utils::selector;
 
 #[derive(Debug)]
 pub struct IliasLinkLibrary {
@@ -30,7 +31,7 @@ impl Scrapeable for IliasLinkLibrary {
         let document = scraper::Html::parse_document(&text);
 
         // extract links
-        let link_selector = scraper::Selector::parse("td.std").unwrap();
+        let link_selector = selector("td.std")?;
 
         let result = ScrapeObject::new(
             self.order_index,
@@ -49,13 +50,7 @@ impl Scrapeable for IliasLinkLibrary {
                 let child_url = child_element.value().attr("href").map(|s| s.to_string())?;
                 let child_name = sanitize_name(child_element.inner_html());
 
-                build_scrapeable(
-                    idx,
-                    result.id.into(),
-                    child_url,
-                    child_name,
-                    scrape_options,
-                )
+                build_scrapeable(idx, result.id.into(), child_url, child_name, scrape_options)
             })
             .collect();
 

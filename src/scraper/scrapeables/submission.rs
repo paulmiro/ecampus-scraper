@@ -9,6 +9,7 @@ use crate::scraper::scrape_options::ScrapeOptions;
 use crate::scraper::scrape_type::ScrapeType;
 use crate::scraper::scrapeables::request::request_page;
 use crate::utils::sanitize::{remove_extension, sanitize_name};
+use crate::utils::selector;
 
 #[derive(Debug)]
 pub struct IliasSubmission {
@@ -50,10 +51,8 @@ impl Scrapeable for IliasSubmission {
         }
 
         // extract links
-        let container_selector = scraper::Selector::parse(
-            ".panel-primary > .panel-body > .panel-sub:nth-child(2)  .row",
-        )
-        .unwrap();
+        let container_selector =
+            selector(".panel-primary > .panel-body > .panel-sub:nth-child(2)  .row")?;
 
         let links: Vec<Box<dyn Scrapeable + Send + Sync>> = document
             .select(&container_selector)

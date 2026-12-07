@@ -64,11 +64,7 @@ pub(crate) fn save_link(link: Url, name: &str, path: PathBuf) -> Result<(), Erro
 
 /// The extension of the file name the server sends in the Content-Disposition header.
 fn extension_from_response(response: &reqwest::Response) -> Option<String> {
-    let content_disposition = response
-        .headers()
-        .get(CONTENT_DISPOSITION)?
-        .to_str()
-        .ok()?;
+    let content_disposition = response.headers().get(CONTENT_DISPOSITION)?.to_str().ok()?;
 
     let filename = content_disposition
         .split(';')
@@ -79,10 +75,7 @@ fn extension_from_response(response: &reqwest::Response) -> Option<String> {
         })?
         .trim_matches('"');
 
-    Path::new(filename)
-        .extension()?
-        .to_str()
-        .map(str::to_owned)
+    Path::new(filename).extension()?.to_str().map(str::to_owned)
 }
 
 /// `name` with `extension` appended, unless it already ends with it.
@@ -135,7 +128,7 @@ pub(crate) async fn download_file(
             pb.set_style(
                 ProgressStyle::default_bar()
                     .template("{bar:40.cyan/blue} {bytes}/{total_bytes} ({eta})")
-                    .unwrap(),
+                    .context("Invalid progress bar template")?,
             );
             pb
         }
@@ -144,7 +137,7 @@ pub(crate) async fn download_file(
             pb.set_style(
                 ProgressStyle::default_spinner()
                     .template("{spinner} Downloading... {bytes}")
-                    .unwrap(),
+                    .context("Invalid progress bar template")?,
             );
             pb.enable_steady_tick(std::time::Duration::from_millis(100));
             pb
@@ -163,7 +156,9 @@ pub(crate) async fn download_file(
         pb.inc(chunk.len() as u64);
     }
 
-    file.flush().await.context("Error writing downloaded file")?;
+    file.flush()
+        .await
+        .context("Error writing downloaded file")?;
     tokio::fs::rename(&partial_loc, &file_loc)
         .await
         .with_context(|| format!("Could not move download to {:?}", file_loc))?;

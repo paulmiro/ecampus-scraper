@@ -4,13 +4,14 @@ use reqwest::Client;
 use reqwest::Url;
 use uuid::Uuid;
 
+use crate::ecampus::base_url;
 use crate::scraper::scrapable::{build_scrapeable, Scrapeable};
 use crate::scraper::scrape_object::ScrapeObject;
 use crate::scraper::scrape_options::ScrapeOptions;
 use crate::scraper::scrape_type::ScrapeType;
 use crate::scraper::scrapeables::request::request_page;
 use crate::utils::sanitize::sanitize_name;
-use crate::ecampus::base_url;
+use crate::utils::selector;
 
 #[derive(Debug)]
 pub struct IliasSubmissions {
@@ -33,7 +34,7 @@ impl Scrapeable for IliasSubmissions {
             .split("/")
             .last()
             .context("Invalid submission url")?;
-        let url = base_url().join(&format!(
+        let url = base_url()?.join(&format!(
             "ilias.php?baseClass=ilexercisehandlergui&cmd=showOverview&ref_id={}&mode=all",
             object_id
         ))?;
@@ -58,7 +59,7 @@ impl Scrapeable for IliasSubmissions {
         }
 
         // extract links
-        let container_selector = scraper::Selector::parse(".il-std-item-container").unwrap();
+        let container_selector = selector(".il-std-item-container")?;
 
         let links: Vec<Box<dyn Scrapeable + Send + Sync>> = document
             .select(&container_selector)
@@ -78,13 +79,7 @@ impl Scrapeable for IliasSubmissions {
                     .to_string();
 
                 let child_name = sanitize_name(title);
-                build_scrapeable(
-                    idx,
-                    result.id.into(),
-                    url,
-                    child_name,
-                    scrape_options,
-                )
+                build_scrapeable(idx, result.id.into(), url, child_name, scrape_options)
             })
             .collect();
 

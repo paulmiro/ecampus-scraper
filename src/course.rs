@@ -28,14 +28,16 @@ impl Course {
         Course { name, id, path }
     }
 
-    pub fn get_root_url(&self) -> Url {
-        base_url()
-            .join(&format!("goto.php/fold/{}", self.id))
-            .unwrap()
+    pub fn get_root_url(&self) -> Result<Url> {
+        Ok(base_url()?.join(&format!("goto.php/fold/{}", self.id))?)
     }
 
-    pub fn build_remote_root(&self, index: usize) -> Box<dyn Scrapeable> {
-        Box::new(build_root_node(index, &self.name, self.get_root_url()))
+    pub fn build_remote_root(&self, index: usize) -> Result<Box<dyn Scrapeable>> {
+        Ok(Box::new(build_root_node(
+            index,
+            &self.name,
+            self.get_root_url()?,
+        )))
     }
 
     pub(crate) fn tree_local(&self) -> LocalTreeNode {

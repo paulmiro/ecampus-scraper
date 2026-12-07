@@ -27,9 +27,8 @@ impl Credentials {
             Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => {
-                return Err(e).with_context(|| {
-                    format!("Failed to read credentials file {}", path.display())
-                })
+                return Err(e)
+                    .with_context(|| format!("Failed to read credentials file {}", path.display()))
             }
         };
 

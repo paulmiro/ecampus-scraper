@@ -7,15 +7,15 @@ use std::path::{Path, PathBuf};
 use crate::auth::provider::{AuthProvider, AuthProviderFactory};
 use crate::config::{absolute_path, get_config_dir, Config, CourseConfig};
 use crate::course::Course;
+use crate::scraper::crawler::scrape_courses;
 use crate::scraper::scrape_object::ScrapeObject;
 use crate::scraper::scrape_options::ScrapeOptions;
-use crate::scraper::scraper::scrape_courses;
 use crate::tree::local_tree_node::LocalTreeNode;
 use crate::tree::tree_connector::{connect_trees, TreeConnectorNode};
 
 /// Root of the eCampus ILIAS installation; relative links are resolved against it.
-pub fn base_url() -> reqwest::Url {
-    reqwest::Url::parse("https://ecampus.uni-bonn.de/").unwrap()
+pub fn base_url() -> Result<reqwest::Url> {
+    reqwest::Url::parse("https://ecampus.uni-bonn.de/").context("Invalid eCampus base url")
 }
 
 #[derive(Clone, Debug)]

@@ -19,7 +19,11 @@ fn build_tree_recursive(current_path: PathBuf) -> LocalTreeNode {
         if let Ok(entries) = fs::read_dir(current_path) {
             for entry in entries.flatten() {
                 // unfinished downloads do not count as present
-                if entry.file_name().to_string_lossy().ends_with(PARTIAL_SUFFIX) {
+                if entry
+                    .file_name()
+                    .to_string_lossy()
+                    .ends_with(PARTIAL_SUFFIX)
+                {
                     continue;
                 }
                 node.children.push(build_tree_recursive(entry.path()));

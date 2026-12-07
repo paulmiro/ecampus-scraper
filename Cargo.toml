@@ -26,3 +26,19 @@ clap = { version = "4.6.10", features = ["derive"] }
 inquire = "0.9.5"
 toml = "1.2.3"
 
+
+# Runtime panics are not allowed outside of tests: handle the error instead.
+# (Allocation failures and similar cannot be handled and are not covered.)
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+arithmetic_side_effects = "deny"
+unchecked_time_subtraction = "deny"
+panic_in_result_fn = "deny"
+fallible_impl_from = "deny"

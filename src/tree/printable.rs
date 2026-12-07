@@ -21,7 +21,7 @@ pub trait Printable<T: Printable<T>>: TreeNode<T> + Linkable<T> {
 
         let children: &Vec<T> = self.get_children();
         for child in children {
-            child.print_node_with_children(indent + 1);
+            child.print_node_with_children(indent.saturating_add(1));
         }
     }
 
@@ -30,13 +30,10 @@ pub trait Printable<T: Printable<T>>: TreeNode<T> + Linkable<T> {
             return;
         }
 
-        let prefix: String;
-        if indent > 0 {
-            let indent_str = "│   ".repeat(indent - 1);
-            prefix = format!("{}├── ", indent_str);
-        } else {
-            prefix = String::from("");
-        }
+        let prefix = match indent.checked_sub(1) {
+            Some(depth) => format!("{}├── ", "│   ".repeat(depth)),
+            None => String::new(),
+        };
 
         let color = self.get_color(indent);
 

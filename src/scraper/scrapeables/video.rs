@@ -8,6 +8,7 @@ use crate::scraper::scrape_object::ScrapeObject;
 use crate::scraper::scrape_options::ScrapeOptions;
 use crate::scraper::scrape_type::ScrapeType;
 use crate::scraper::scrapeables::request::request_page;
+use crate::utils::between;
 
 #[derive(Debug)]
 pub struct IliasVideo {
@@ -24,7 +25,6 @@ impl Scrapeable for IliasVideo {
         client: &Client,
         scrape_options: &ScrapeOptions,
     ) -> Result<(ScrapeObject, Vec<Box<dyn Scrapeable + Send + Sync>>), Error> {
-        //println!("Scraping folder with URL: {:#?}", url.to_string());
         let text = request_page(self.url.as_str(), client).await?;
         let document = scraper::Html::parse_document(&text);
 
@@ -36,16 +36,8 @@ impl Scrapeable for IliasVideo {
             );
         }
 
-        let start = text
-            .find("[{\"src\":\"")
-            .context("Failed to find the start of the video URL in the page text")?
-            + "[{\"src\":\"".len();
-        let end = text[start..]
-            .find("\",\"mimetype\":\"")
-            .context("Failed to find the end of the video URL in the page text")?
-            + start;
-
-        let video_url = &text[start..end];
+        let video_url = between(&text, "[{\"src\":\"", "\",\"mimetype\":\"")
+            .context("Failed to find the video URL in the page text")?;
 
         let new_url: Url = video_url.parse().context("Failed to parse the video URL")?;
 

@@ -1,4 +1,4 @@
-pub mod scraper;
+pub mod crawler;
 
 pub(crate) mod scrapable;
 

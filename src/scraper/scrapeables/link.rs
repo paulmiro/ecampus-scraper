@@ -37,10 +37,7 @@ impl Scrapeable for IliasLink {
             .to_str()
             .context("Failed to convert location header to string")?;
 
-        let new_url = self
-            .url
-            .join(url)
-            .context("Could not parse redirect url")?;
+        let new_url = self.url.join(url).context("Could not parse redirect url")?;
 
         Ok((
             ScrapeObject::new(

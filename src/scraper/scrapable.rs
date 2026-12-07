@@ -59,7 +59,7 @@ pub fn build_scrapeable(
     name: String,
     _scrape_options: &ScrapeOptions,
 ) -> Option<Box<dyn Scrapeable + Send + Sync>> {
-    let url = match base_url().join(&url) {
+    let url = match base_url().and_then(|base| Ok(base.join(&url)?)) {
         Ok(url) => url,
         Err(e) => {
             eprintln!("Skipping {}: invalid link {:?} ({})", name, url, e);

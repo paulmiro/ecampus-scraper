@@ -2,18 +2,19 @@ use anyhow::{Context, Result};
 use reqwest::cookie::{CookieStore, Jar};
 use reqwest::redirect::Policy;
 use reqwest::{Client, Url};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use crate::auth::shibboleth::credentials::Credentials;
 use crate::auth::shibboleth::session_store::{load_session, session_available, session_store};
 use crate::ecampus::base_url;
+use crate::utils::selector;
 
 use indicatif::{ProgressBar, ProgressStyle};
 
 async fn verify(client: &Client) -> Result<()> {
     let r = client
-        .get(base_url().join("ilias.php?baseClass=ildashboardgui").unwrap())
+        .get(base_url()?.join("ilias.php?baseClass=ildashboardgui")?)
         .send()
         .await
         .context("Failed to send verification request")?;
@@ -42,8 +43,8 @@ struct Form {
 impl Form {
     fn parse(page_url: &Url, html: &str) -> Result<Form> {
         let document = scraper::Html::parse_document(html);
-        let form_selector = scraper::Selector::parse("form").unwrap();
-        let field_selector = scraper::Selector::parse("input[name], button[name]").unwrap();
+        let form_selector = selector("form")?;
+        let field_selector = selector("input[name], button[name]")?;
 
         let form = document
             .select(&form_selector)
@@ -65,26 +66,29 @@ impl Form {
             }
         };
         let to_pair = |field: scraper::ElementRef| {
-            (
-                field.value().attr("name").unwrap().to_string(),
+            Some((
+                field.value().attr("name")?.to_string(),
                 field.value().attr("value").unwrap_or_default().to_string(),
-            )
+            ))
         };
 
         let mut fields: Vec<(String, String)> = form
             .select(&field_selector)
             .filter(|field| {
                 let kind = field.value().attr("type").unwrap_or_default();
-                let unchecked = matches!(kind, "checkbox" | "radio")
-                    && field.value().attr("checked").is_none();
+                let unchecked =
+                    matches!(kind, "checkbox" | "radio") && field.value().attr("checked").is_none();
                 !unchecked && !is_submit(field)
             })
-            .map(to_pair)
+            .filter_map(to_pair)
             .collect();
 
         // A browser also sends the name of the submit button that was clicked
-        if let Some(button) = form.select(&field_selector).find(is_submit) {
-            let (name, value) = to_pair(button);
+        if let Some((name, value)) = form
+            .select(&field_selector)
+            .find(is_submit)
+            .and_then(to_pair)
+        {
             if !fields.iter().any(|(n, _)| *n == name) {
                 fields.push((name, value));
             }
@@ -120,11 +124,7 @@ impl Form {
 
 /// Logs in, reusing the stored session if it is still valid. Credentials are
 /// only read (or asked for) when a new login is needed.
-pub async fn login(
-    credentials_file: &Path,
-    session_file: &PathBuf,
-    policy: Policy,
-) -> Result<Client> {
+pub async fn login(credentials_file: &Path, session_file: &Path, policy: Policy) -> Result<Client> {
     if session_available(session_file) {
         println!("Session available, loading...");
 
@@ -149,27 +149,27 @@ pub async fn login(
 }
 
 /// Logs in with `credentials` and stores the new session in `session_file`.
-pub async fn fresh_login(credentials: &Credentials, session_file: &PathBuf) -> Result<()> {
+pub async fn fresh_login(credentials: &Credentials, session_file: &Path) -> Result<()> {
     let jar = Arc::new(Jar::default());
     let client = Client::builder()
         .cookie_provider(jar.clone())
         .build()
         .context("Could not build login client")?;
 
-    let base_url = base_url();
+    let base_url = base_url()?;
 
     let pb = ProgressBar::new(4);
     pb.set_style(
         ProgressStyle::default_bar()
             .template("{bar:40.cyan/blue} {pos}/{len} {msg}")
-            .unwrap(),
+            .context("Invalid progress bar template")?,
     );
 
     // Step 1: follow the SAML redirects to the identity provider
     pb.set_message("Loading identity provider");
 
     let r = client
-        .get(base_url.join("saml.php").unwrap())
+        .get(base_url.join("saml.php")?)
         .send()
         .await
         .context("Failed to start SAML login")?;
@@ -193,7 +193,10 @@ pub async fn fresh_login(credentials: &Credentials, session_file: &PathBuf) -> R
     pb.set_message("Submitting credentials");
 
     if !form.has_field("j_username") {
-        anyhow::bail!("Could not find login form on identity provider page {}", url);
+        anyhow::bail!(
+            "Could not find login form on identity provider page {}",
+            url
+        );
     }
     form.set("j_username", &credentials.username);
     form.set("j_password", &credentials.password);

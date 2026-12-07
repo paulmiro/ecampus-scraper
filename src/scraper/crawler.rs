@@ -24,7 +24,13 @@ pub async fn scrape_courses<'a>(
     let roots: Vec<Box<dyn Scrapeable>> = courses
         .iter()
         .enumerate()
-        .map(|(index, course)| course.build_remote_root(index))
+        .filter_map(|(index, course)| match course.build_remote_root(index) {
+            Ok(root) => Some(root),
+            Err(e) => {
+                eprintln!("Skipping course {}: {:?}", course.name, e);
+                None
+            }
+        })
         .collect();
 
     let output = format!(
@@ -46,7 +52,7 @@ pub async fn scrape_courses<'a>(
         .filter_map(|root| {
             let course = courses
                 .iter()
-                .find(|course| course.get_root_url() == root.url)?;
+                .find(|course| course.get_root_url().is_ok_and(|url| url == root.url))?;
             Some((*course, root))
         })
         .collect()
@@ -84,8 +90,10 @@ async fn scrape_all_nodes(
         let semaphore = semaphore.clone();
 
         tasks.spawn(async move {
-            let _permit = semaphore.acquire_owned().await.unwrap();
-            let result = item.scrape(&client, &opts).await;
+            let result = match semaphore.acquire_owned().await {
+                Ok(_permit) => item.scrape(&client, &opts).await,
+                Err(e) => Err(e.into()),
+            };
             (item.get_url(), result)
         });
     };
