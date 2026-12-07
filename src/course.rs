@@ -9,8 +9,8 @@ use crate::scraper::scrapable::Scrapeable;
 use crate::scraper::scrape_object::ScrapeObject;
 use crate::scraper::scrape_options::ScrapeOptions;
 use crate::scraper::scrapeables::builder::build_root_node;
-use crate::scraper::scrapeables::folder::page_title;
-use crate::scraper::scrapeables::request::request_page;
+use crate::scraper::scrapeables::folder::{is_registration_page, page_title};
+use crate::scraper::scrapeables::request::request_page_with_url;
 use crate::tree::downloadable::Downloadable;
 use crate::tree::local_tree_handler::build_tree;
 use crate::tree::local_tree_node::LocalTreeNode;
@@ -61,7 +61,11 @@ impl Course {
 
     /// The course's title on eCampus.
     pub async fn fetch_title(&self, client: &Client) -> Result<String> {
-        let text = request_page(self.get_root_url()?.as_str(), client).await?;
+        let (final_url, text) =
+            request_page_with_url(self.get_root_url()?.as_str(), client).await?;
+        if is_registration_page(&final_url) {
+            anyhow::bail!("You are not a member of course {}", self.id);
+        }
         page_title(&scraper::Html::parse_document(&text)).context("Course page has no title")
     }
 

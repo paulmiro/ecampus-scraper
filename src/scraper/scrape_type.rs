@@ -38,13 +38,17 @@ impl ScrapeType {
         let goto = target.split('/').next().unwrap_or_default();
 
         match goto {
-            "fold" => ScrapeType::Folder,
+            // groups and courses are containers like folders
+            "fold" | "grp" | "crs" => ScrapeType::Folder,
             "frm" => ScrapeType::Forum,
             "exc" => ScrapeType::Submissions,
             "book" => ScrapeType::Calender,
             "svy" => ScrapeType::Ignore, // Survey Block
             _ => {
-                println!("{}, goto not handled for {}", goto, url_string);
+                eprintln!(
+                    "Skipping unsupported eCampus object type {:?}: {}",
+                    goto, url_string
+                );
                 ScrapeType::Ignore
             }
         }

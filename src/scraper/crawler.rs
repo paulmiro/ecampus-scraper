@@ -1,7 +1,6 @@
 use colored::*;
 use reqwest::Client;
 use std::collections::HashMap;
-use std::io::{Write, stdout};
 use std::sync::Arc;
 use std::time::Instant;
 use tokio::sync::Semaphore;
@@ -42,8 +41,7 @@ pub async fn scrape_courses<'a>(
             .join(", ")
     )
     .color(Color::Blue);
-    print!("{}", output);
-    stdout().flush().unwrap_or_default();
+    println!("{}", output);
 
     let scraped_roots = scrape_trees(client.clone(), roots, opts.clone()).await;
 
@@ -68,7 +66,7 @@ async fn scrape_trees(
     let nodes = scrape_all_nodes(client, roots, opts).await;
     let tree = build_tree(nodes);
 
-    println!(" ({:?})", start.elapsed());
+    println!(">> Scraped in {:.1?}", start.elapsed());
 
     tree
 }

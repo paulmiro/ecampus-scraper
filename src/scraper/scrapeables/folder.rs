@@ -8,7 +8,7 @@ use crate::scraper::scrape_object::ScrapeObject;
 use crate::scraper::scrape_options::ScrapeOptions;
 use crate::scraper::scrape_type::ScrapeType;
 use crate::scraper::scrapeables::container_item::extract_container_items;
-use crate::scraper::scrapeables::request::request_page;
+use crate::scraper::scrapeables::request::request_page_with_url;
 use crate::utils::sanitize::sanitize_name;
 use crate::utils::selector;
 
@@ -27,7 +27,23 @@ impl Scrapeable for IliasFolder {
         client: &Client,
         scrape_options: &ScrapeOptions,
     ) -> Result<(ScrapeObject, Vec<Box<dyn Scrapeable + Send + Sync>>), Error> {
-        let text = request_page(self.url.as_str(), client).await?;
+        let (final_url, text) = request_page_with_url(self.url.as_str(), client).await?;
+
+        // groups and courses that have not been joined redirect to their registration page
+        if is_registration_page(&final_url) {
+            if scrape_options.verbose {
+                eprintln!("Skipping {} (not a member)", self.name);
+            }
+            let skipped = ScrapeObject::new(
+                self.order_index,
+                self.parent,
+                ScrapeType::Ignore,
+                self.url.clone(),
+                self.name.clone(),
+            );
+            return Ok((skipped, vec![]));
+        }
+
         let document = scraper::Html::parse_document(text.as_str());
 
         // Optional: just log the parser warnings (not critical)
@@ -68,6 +84,12 @@ impl Scrapeable for IliasFolder {
     fn get_url(&self) -> Url {
         self.url.clone()
     }
+}
+
+/// Whether `url` is the page to join a group or course, e.g. `cmdClass=ilGroupRegistrationGUI`.
+pub(crate) fn is_registration_page(url: &Url) -> bool {
+    url.query_pairs()
+        .any(|(key, value)| key == "cmdClass" && value.ends_with("RegistrationGUI"))
 }
 
 /// The title of an ILIAS container page, e.g. the name of a course.
