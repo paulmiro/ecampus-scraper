@@ -33,8 +33,8 @@ impl ScrapeType {
         }
     }
 
+    /// `goto_index` points just past the goto prefix, at the object type.
     fn handle_goto(url_string: &str, goto_index: usize) -> ScrapeType {
-        let goto_index = goto_index + 10;
         let after_index = url_string[goto_index..].to_string();
         let goto = after_index.split('/').collect::<Vec<&str>>()[0];
 
@@ -66,9 +66,11 @@ impl ScrapeType {
 
     pub fn from_url(url: &Url) -> ScrapeType {
         let url_string = url.as_str();
-        let goto_index_opt = url_string.find("/goto.php/");
-        if let Some(goto_index) = goto_index_opt {
-            return Self::handle_goto(url_string, goto_index);
+        // "/go/" is the short permalink form, e.g. /go/fold/123
+        for prefix in ["/goto.php/", "/go/"] {
+            if let Some(goto_index) = url_string.find(prefix) {
+                return Self::handle_goto(url_string, goto_index + prefix.len());
+            }
         }
 
         let cmd_pair = url.query_pairs().find(|(key, _)| key == "cmd");
