@@ -78,21 +78,44 @@ impl Config {
         Ok(())
     }
 
-    pub fn remove_course(&mut self, course_id: &u32) -> Result<()> {
-        if let Some(pos) = self.courses.iter().position(|c| &c.id == course_id) {
-            self.courses.remove(pos);
-            Ok(())
-        } else {
-            anyhow::bail!("Course with ID {} not found.", course_id);
-        }
+    /// Removes the configured course with this name, ID or URL and returns it.
+    pub fn remove_course(&mut self, course: &str) -> Result<CourseConfig> {
+        let index = self.find_course(course)?;
+        Ok(self.courses.remove(index))
     }
 
-    pub fn get_course(&mut self, course_id: &u32) -> Result<&mut CourseConfig> {
-        if let Some(course) = self.courses.iter_mut().find(|c| &c.id == course_id) {
-            Ok(course)
-        } else {
-            anyhow::bail!("Course with ID {} not found.", course_id);
+    /// The configured course with this name, ID or URL.
+    pub fn get_course(&mut self, course: &str) -> Result<&mut CourseConfig> {
+        let index = self.find_course(course)?;
+        self.courses
+            .get_mut(index)
+            .context("Course index out of bounds")
+    }
+
+    /// Names are matched case-insensitively, and take precedence over IDs.
+    pub(crate) fn find_course(&self, course: &str) -> Result<usize> {
+        let query = course.trim().to_lowercase();
+        let mut by_name = self
+            .courses
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.name.to_lowercase() == query)
+            .map(|(index, _)| index);
+
+        if let Some(index) = by_name.next() {
+            if by_name.next().is_some() {
+                anyhow::bail!(
+                    "Several courses are named {:?}, use the ID instead.",
+                    course
+                );
+            }
+            return Ok(index);
         }
+
+        parse_course_id(course)
+            .ok()
+            .and_then(|id| self.courses.iter().position(|c| c.id == id))
+            .with_context(|| format!("No configured course has the name or ID {:?}.", course))
     }
 }
 
@@ -116,7 +139,7 @@ impl fmt::Display for Config {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CourseConfig {
-    /// Only used for display
+    /// Shown in output, and usable instead of the ID in commands
     pub name: String,
     pub id: u32,
     /// Directory the course is downloaded into; absolute or starting with `~/`
@@ -223,7 +246,43 @@ fn replace_course_urls(text: &str) -> Result<Option<String>> {
 
 #[cfg(test)]
 mod tests {
-    use super::replace_course_urls;
+    use super::{Config, CourseConfig, replace_course_urls};
+    use std::path::PathBuf;
+
+    fn config(courses: &[(&str, u32)]) -> Config {
+        Config {
+            courses: courses
+                .iter()
+                .map(|(name, id)| CourseConfig {
+                    name: name.to_string(),
+                    id: *id,
+                    path: PathBuf::from("/courses"),
+                })
+                .collect(),
+            file: PathBuf::new(),
+        }
+    }
+
+    #[test]
+    fn finds_courses_by_name_or_id() {
+        let mut config = config(&[("DGS III", 1), ("Analysis", 2), ("analysis", 3), ("2", 4)]);
+
+        assert_eq!(config.get_course("dgs iii").unwrap().id, 1);
+        assert_eq!(config.get_course("1").unwrap().id, 1);
+        assert_eq!(
+            config
+                .get_course("https://ecampus.uni-bonn.de/goto.php/crs/1")
+                .unwrap()
+                .id,
+            1
+        );
+        assert_eq!(config.get_course("2").unwrap().id, 4);
+        assert!(config.get_course("DGS").is_err());
+        assert!(config.get_course("Analysis").is_err());
+        assert!(config.get_course("5").is_err());
+        assert_eq!(config.remove_course("DGS III").unwrap().id, 1);
+        assert_eq!(config.courses.len(), 3);
+    }
 
     #[test]
     fn replaces_urls_and_keeps_formatting() {

@@ -97,9 +97,9 @@ pub enum Commands {
         #[arg(value_enum)]
         source: TreeSource,
 
-        /// Only show the configured course with this ID or URL
-        #[arg(long, value_parser = parse_course_id)]
-        course: Option<u32>,
+        /// Only show the configured course with this name, ID or URL
+        #[arg(long)]
+        course: Option<String>,
 
         #[command(flatten)]
         scrape: ScrapeArgs,
@@ -107,9 +107,9 @@ pub enum Commands {
 
     /// Download new and changed files of the configured courses
     Sync {
-        /// Only sync the configured course with this ID or URL
-        #[arg(long, value_parser = parse_course_id)]
-        course: Option<u32>,
+        /// Only sync the configured course with this name, ID or URL
+        #[arg(long)]
+        course: Option<String>,
 
         #[command(flatten)]
         scrape: ScrapeArgs,
@@ -147,7 +147,7 @@ pub enum ConfigCoursesCommands {
 
     /// Add a course
     Add {
-        /// Course name, only used for display
+        /// Course name, shown in output and usable instead of the ID in other commands
         name: String,
 
         /// Course ID or URL
@@ -160,16 +160,14 @@ pub enum ConfigCoursesCommands {
 
     /// Remove a course
     Remove {
-        /// Course ID or URL
-        #[arg(value_parser = parse_course_id)]
-        id: u32,
+        /// Name, ID or URL of the configured course
+        course: String,
     },
 
     /// Rename a course
     Rename {
-        /// Course ID or URL
-        #[arg(value_parser = parse_course_id)]
-        id: u32,
+        /// Name, ID or URL of the configured course
+        course: String,
 
         /// New name
         name: String,
@@ -177,9 +175,8 @@ pub enum ConfigCoursesCommands {
 
     /// Change the ID of a course
     UpdateId {
-        /// Old course ID or URL
-        #[arg(value_parser = parse_course_id)]
-        old_id: u32,
+        /// Name, ID or URL of the configured course
+        course: String,
 
         /// New course ID or URL
         #[arg(value_parser = parse_course_id)]
@@ -188,9 +185,8 @@ pub enum ConfigCoursesCommands {
 
     /// Change the download directory of a course
     SetPath {
-        /// Course ID or URL
-        #[arg(value_parser = parse_course_id)]
-        id: u32,
+        /// Name, ID or URL of the configured course
+        course: String,
 
         /// New directory
         path: PathBuf,
@@ -230,10 +226,10 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
             } => match source {
                 TreeSource::Ecampus => {
                     let options = self.scrape_options(&scrape);
-                    self.remote_tree(course, &options).await?.print();
+                    self.remote_tree(course.as_deref(), &options).await?.print();
                 }
                 TreeSource::Local => {
-                    self.local_tree(course)?.print();
+                    self.local_tree(course.as_deref())?.print();
                 }
             },
             Commands::Sync {
@@ -242,7 +238,8 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
                 sync,
             } => {
                 let options = self.scrape_options(&scrape);
-                self.sync(course, &options, &(&sync).into()).await?;
+                self.sync(course.as_deref(), &options, &(&sync).into())
+                    .await?;
             }
             Commands::Config { command } => self.run_config(command)?,
         }
@@ -287,51 +284,58 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
                         id.to_string().color(Color::Blue)
                     );
                 }
-                ConfigCoursesCommands::Remove { id } => {
+                ConfigCoursesCommands::Remove { course } => {
                     let mut config = self.get_config()?;
 
-                    config.remove_course(&id)?;
+                    let course = config.remove_course(&course)?;
 
                     config.save()?;
                     println!(
-                        "Removed course with ID: {}",
-                        id.to_string().color(Color::Blue)
+                        "Removed course: {} ({})",
+                        course.name.color(Color::Green),
+                        course.id.to_string().color(Color::Blue)
                     );
                 }
-                ConfigCoursesCommands::Rename { id, name } => {
+                ConfigCoursesCommands::Rename { course, name } => {
                     let mut config = self.get_config()?;
 
-                    config.get_course(&id)?.name = name.clone();
+                    let course = config.get_course(&course)?;
+                    let old_name = std::mem::replace(&mut course.name, name.clone());
 
                     config.save()?;
                     println!(
-                        "Renamed course ID {} to {}",
-                        id.to_string().color(Color::Blue),
+                        "Renamed course {} to {}",
+                        old_name.color(Color::Green),
                         name.color(Color::Green)
                     );
                 }
-                ConfigCoursesCommands::UpdateId { old_id, new_id } => {
+                ConfigCoursesCommands::UpdateId { course, new_id } => {
                     let mut config = self.get_config()?;
 
-                    config.get_course(&old_id)?.id = new_id;
+                    let course = config.get_course(&course)?;
+                    let old_id = std::mem::replace(&mut course.id, new_id);
+                    let name = course.name.clone();
 
                     config.save()?;
                     println!(
-                        "Updated course ID from {} to {}",
+                        "Updated the ID of course {} from {} to {}",
+                        name.color(Color::Green),
                         old_id.to_string().color(Color::Blue),
                         new_id.to_string().color(Color::Blue)
                     );
                 }
-                ConfigCoursesCommands::SetPath { id, path } => {
+                ConfigCoursesCommands::SetPath { course, path } => {
                     let mut config = self.get_config()?;
                     let path = absolute_path(&path)?;
 
-                    config.get_course(&id)?.path = path.clone();
+                    let course = config.get_course(&course)?;
+                    course.path = path.clone();
+                    let name = course.name.clone();
 
                     config.save()?;
                     println!(
-                        "Course ID {} now downloads to {}",
-                        id.to_string().color(Color::Blue),
+                        "Course {} now downloads to {}",
+                        name.color(Color::Green),
                         path.display()
                     );
                 }

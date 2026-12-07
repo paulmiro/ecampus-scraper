@@ -83,17 +83,18 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
     }
 
     /// The configured courses, or only the one with `course_id` if given.
-    fn configured_courses(&self, course_id: Option<u32>) -> Result<Vec<Course>> {
-        let courses = self.get_config()?.courses()?;
+    fn configured_courses(&self, course: Option<&str>) -> Result<Vec<Course>> {
+        let config = self.get_config()?;
 
-        match course_id {
-            None => Ok(courses),
-            Some(id) => {
-                let course = courses
-                    .into_iter()
-                    .find(|course| course.id == id)
-                    .with_context(|| format!("Course with ID {} is not configured", id))?;
-                Ok(vec![course])
+        match course {
+            None => config.courses(),
+            Some(course) => {
+                let index = config.find_course(course)?;
+                let course = config
+                    .courses
+                    .get(index)
+                    .context("Course index out of bounds")?;
+                Ok(vec![course.clone().into_course()?])
             }
         }
     }
@@ -133,11 +134,11 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
 
     pub async fn sync(
         &mut self,
-        course_id: Option<u32>,
+        course: Option<&str>,
         options: &ScrapeOptions,
         sync_options: &SyncOptions,
     ) -> Result<()> {
-        let courses = self.configured_courses(course_id)?;
+        let courses = self.configured_courses(course)?;
         self.sync_courses(&courses, options, sync_options).await
     }
 
@@ -196,9 +197,9 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
         Ok(())
     }
 
-    pub fn local_tree(&self, course_id: Option<u32>) -> Result<TreeConnectorNode<LocalTreeNode>> {
+    pub fn local_tree(&self, course: Option<&str>) -> Result<TreeConnectorNode<LocalTreeNode>> {
         Ok(connect_trees(
-            self.configured_courses(course_id)?
+            self.configured_courses(course)?
                 .iter()
                 .map(|course| course.tree_local())
                 .collect(),
@@ -208,10 +209,10 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
 
     pub async fn remote_tree(
         &mut self,
-        course_id: Option<u32>,
+        course: Option<&str>,
         options: &ScrapeOptions,
     ) -> Result<TreeConnectorNode<ScrapeObject>> {
-        let courses = self.configured_courses(course_id)?;
+        let courses = self.configured_courses(course)?;
         let client = self.get_client().await?;
 
         Ok(connect_trees(
