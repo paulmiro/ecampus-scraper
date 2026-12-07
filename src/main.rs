@@ -1,15 +1,15 @@
 extern crate core;
 
 use crate::auth::shibboleth::provider::ShibbolethAuthProvider;
-use crate::cli::ilias_cli::Cli;
+use crate::cli::ecampus_cli::Cli;
 use clap::Parser;
-use ilias::Ilias;
+use ecampus::Ecampus;
 
 mod auth;
 mod cli;
 mod config;
 mod course;
-pub(crate) mod ilias;
+pub(crate) mod ecampus;
 mod scraper;
 mod tree;
 mod utils;
@@ -17,9 +17,9 @@ mod utils;
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
-    let mut ilias = Ilias::<ShibbolethAuthProvider>::new(cli.config.clone())?;
+    let mut ecampus = Ecampus::<ShibbolethAuthProvider>::new(cli.config.clone())?;
 
-    ilias.handle_cli(cli).await?;
+    ecampus.handle_cli(cli).await?;
 
     Ok(())
 }

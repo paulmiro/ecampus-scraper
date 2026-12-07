@@ -1,6 +1,6 @@
 [package]
-name = "ilias"
-description = "A command-line tool to scrape data from Ilias."
+name = "ecampus"
+description = "A command-line tool to scrape course material from eCampus, the ILIAS instance of the University of Bonn."
 version = "2.3.0"
 authors = ["Felix Schmitt"]
 edition = "2021"

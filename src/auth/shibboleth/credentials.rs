@@ -12,7 +12,7 @@ pub struct Credentials {
 
 impl Credentials {
     fn ask_credentials(path_to_file: PathBuf) -> Credentials {
-        print!("Enter ilias email: ");
+        print!("Enter Uni-ID: ");
         std::io::stdout().flush().unwrap();
 
         let mut username = String::new();
@@ -20,7 +20,7 @@ impl Credentials {
         stdin().read_line(&mut username).unwrap();
         username = username.trim().to_string();
 
-        print!("Enter ilias password: ");
+        print!("Enter Uni-ID password: ");
         std::io::stdout().flush().unwrap();
 
         let mut password = String::new();

@@ -4,7 +4,7 @@ use clap::Command;
 use clap::CommandFactory;
 use inquire::Autocomplete;
 
-use crate::cli::ilias_cli::Cli;
+use crate::cli::ecampus_cli::Cli;
 
 #[derive(Clone)]
 #[allow(dead_code)]

@@ -1,5 +1,5 @@
 {
-  description = "Ilias Scraper Tool";
+  description = "eCampus Scraper Tool";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -26,11 +26,11 @@
           ...
         }:
         let
-          cfg = config.programs.ilias;
+          cfg = config.programs.ecampus;
         in
         {
-          options.programs.ilias = {
-            enable = lib.mkEnableOption "Ilias Scraper Tool";
+          options.programs.ecampus = {
+            enable = lib.mkEnableOption "eCampus Scraper Tool";
 
             settings = lib.mkOption {
               type = lib.types.submodule {
@@ -60,7 +60,7 @@
           config = lib.mkIf cfg.enable {
             home.packages = [ self.packages.${pkgs.system}.default ];
 
-            xdg.configFile."ilias/config.json".text = builtins.toJSON cfg.settings;
+            xdg.configFile."ecampus/config.json".text = builtins.toJSON cfg.settings;
           };
         };
     in
@@ -77,13 +77,13 @@
           ];
         };
 
-        ilias-pkg = pkgs.rustPlatform.buildRustPackage {
-          pname = "ilias";
+        ecampus-pkg = pkgs.rustPlatform.buildRustPackage {
+          pname = "ecampus";
           version = "2.3.0";
           src = ./.;
           meta = with pkgs.lib; {
-            description = "Ilias Scraper Tool";
-            homepage = "https://github.com/FelixSmtt/iliasScraper";
+            description = "eCampus Scraper Tool";
+            homepage = "https://github.com/paulmiro/ecampus-scraper";
             license = licenses.mit;
           };
 
@@ -101,12 +101,12 @@
           PKG_CONFIG_PATH = "${pkgs.openssl.dev}/lib/pkgconfig";
         };
 
-        ilias-desktop = pkgs.makeDesktopItem {
-          name = "ilias";
-          exec = "ilias";
-          icon = "ilias-icon";
-          comment = "Ilias Scraper Tool";
-          desktopName = "Ilias Scraper";
+        ecampus-desktop = pkgs.makeDesktopItem {
+          name = "ecampus";
+          exec = "ecampus";
+          icon = "ecampus-icon";
+          comment = "eCampus Scraper Tool";
+          desktopName = "eCampus Scraper";
           categories = [
             "Utility"
             "Network"
@@ -117,17 +117,17 @@
       in
       {
         packages.default = pkgs.symlinkJoin {
-          name = "ilias-full";
+          name = "ecampus-full";
           paths = [
-            ilias-pkg
-            ilias-desktop
+            ecampus-pkg
+            ecampus-desktop
           ];
           postBuild = ''
             mkdir -p $out/share/icons/hicolor/256x256/apps
             mkdir -p $out/share/pixmaps
 
-            cp ${./assets/icon.png} $out/share/icons/hicolor/256x256/apps/ilias-icon.png
-            cp $out/share/icons/hicolor/256x256/apps/ilias-icon.png $out/share/pixmaps/ilias-icon.png
+            cp ${./assets/icon.png} $out/share/icons/hicolor/256x256/apps/ecampus-icon.png
+            cp $out/share/icons/hicolor/256x256/apps/ecampus-icon.png $out/share/pixmaps/ecampus-icon.png
           '';
         };
 

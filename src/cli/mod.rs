@@ -1,2 +1,2 @@
 mod auto_complete;
-pub mod ilias_cli;
+pub mod ecampus_cli;

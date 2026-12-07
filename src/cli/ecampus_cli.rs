@@ -7,12 +7,12 @@ use std::path::PathBuf;
 
 use crate::auth::provider::{AuthProvider, AuthProviderFactory};
 use crate::config::CourseConfig;
-use crate::ilias::Ilias;
+use crate::ecampus::Ecampus;
 use crate::scraper::scrape_options::ScrapeOptions;
 use crate::tree::printable::Printable;
 
 #[derive(Parser)]
-#[command(name = "ilias")]
+#[command(name = "ecampus")]
 #[command(author, version, about)]
 pub struct Cli {
     /// Path to config.json (credentials.json and session.json are stored next to it)
@@ -25,7 +25,7 @@ pub struct Cli {
 
 #[derive(Copy, Clone, Debug, ValueEnum)]
 pub enum TreeSource {
-    Ilias,
+    Ecampus,
     Local,
 }
 
@@ -131,11 +131,11 @@ enum InteractiveCommand {
     ClapCommand(Commands),
 }
 
-impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ilias<AuthProviderType> {
+impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderType> {
     fn process_clap_error(e: clap::Error) -> String {
         // Post-process unknown command errors
         let mut msg = e.to_string();
-        msg = msg.replace("ilias ", "");
+        msg = msg.replace("ecampus ", "");
         msg = msg.replace("'--help'", "help");
         msg = msg.replace("subcommand", "command");
 
@@ -155,7 +155,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ilias<AuthProviderTyp
         }
 
         // clap-based commands
-        let argv = std::iter::once("ilias-scraper")
+        let argv = std::iter::once("ecampus")
             .chain(input.split_whitespace())
             .collect::<Vec<_>>();
 
@@ -224,7 +224,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ilias<AuthProviderTyp
                 };
 
                 match source {
-                    TreeSource::Ilias => {
+                    TreeSource::Ecampus => {
                         self.remote_tree(&scrape_options).await?.print();
                     }
                     TreeSource::Local => {

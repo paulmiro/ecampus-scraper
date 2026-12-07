@@ -416,6 +416,33 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
+name = "ecampus"
+version = "2.3.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "clap",
+ "colored",
+ "crossbeam-queue",
+ "dashmap",
+ "directories",
+ "futures-util",
+ "html-escape",
+ "indicatif",
+ "inquire",
+ "reqwest",
+ "scraper",
+ "serde",
+ "serde_json",
+ "termcolor",
+ "tokio",
+ "url",
+ "urlencoding",
+ "uuid",
+ "winres",
+]
+
+[[package]]
 name = "ego-tree"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -879,33 +906,6 @@ checksum = "3acae9609540aa318d1bc588455225fb2085b9ed0c4f6bd0d9d5bcd86f1a0344"
 dependencies = [
  "icu_normalizer",
  "icu_properties",
-]
-
-[[package]]
-name = "ilias"
-version = "2.3.0"
-dependencies = [
- "anyhow",
- "async-trait",
- "clap",
- "colored",
- "crossbeam-queue",
- "dashmap",
- "directories",
- "futures-util",
- "html-escape",
- "indicatif",
- "inquire",
- "reqwest",
- "scraper",
- "serde",
- "serde_json",
- "termcolor",
- "tokio",
- "url",
- "urlencoding",
- "uuid",
- "winres",
 ]
 
 [[package]]

@@ -14,7 +14,7 @@ use crate::tree::local_tree_node::LocalTreeNode;
 use crate::tree::tree_connector::{connect_trees, TreeConnectorNode};
 
 #[derive(Clone, Debug)]
-pub struct Ilias<AuthProviderType: AuthProvider + AuthProviderFactory> {
+pub struct Ecampus<AuthProviderType: AuthProvider + AuthProviderFactory> {
     pub courses: Vec<Course>,
 
     client: Option<Client>,
@@ -24,9 +24,9 @@ pub struct Ilias<AuthProviderType: AuthProvider + AuthProviderFactory> {
     pub config_file: PathBuf,
 }
 
-impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ilias<AuthProviderType> {
+impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderType> {
     /// Credentials and session are stored next to the config file.
-    pub fn new(config_file: Option<PathBuf>) -> Result<Ilias<AuthProviderType>> {
+    pub fn new(config_file: Option<PathBuf>) -> Result<Ecampus<AuthProviderType>> {
         let config_file = match config_file {
             Some(file) => file,
             None => get_config_dir()
@@ -55,7 +55,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ilias<AuthProviderTyp
         let auth_provider =
             AuthProviderType::new(config_dir.clone(), config_dir.join("session.json"));
 
-        Ok(Ilias {
+        Ok(Ecampus {
             courses,
             client: None,
             auth_provider,
@@ -136,7 +136,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ilias<AuthProviderTyp
                 .into_iter()
                 .map(|(_, root)| root)
                 .collect::<Vec<ScrapeObject>>(),
-            String::from("ilias"),
+            String::from("ecampus"),
         ))
     }
 }

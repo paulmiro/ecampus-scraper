@@ -10,11 +10,11 @@ use crate::auth::shibboleth::session_store::{load_session, session_available, se
 
 use indicatif::{ProgressBar, ProgressStyle};
 
-const ILIAS_BASE_URL: &str = "https://ecampus.uni-bonn.de";
+const ECAMPUS_BASE_URL: &str = "https://ecampus.uni-bonn.de";
 
 async fn verify(client: &Client) -> Result<()> {
     let r = client
-        .get(format!("{ILIAS_BASE_URL}/ilias.php?baseClass=ildashboardgui"))
+        .get(format!("{ECAMPUS_BASE_URL}/ilias.php?baseClass=ildashboardgui"))
         .send()
         .await
         .context("Failed to send verification request")?;
@@ -144,7 +144,7 @@ pub async fn login(
         .build()
         .context("Could not build login client")?;
 
-    let base_url = Url::parse(ILIAS_BASE_URL).unwrap();
+    let base_url = Url::parse(ECAMPUS_BASE_URL).unwrap();
 
     let pb = ProgressBar::new(4);
     pb.set_style(
