@@ -60,7 +60,7 @@ pub enum Commands {
         #[arg(long)]
         save: bool,
 
-        /// Name of the course in the config (defaults to its ID)
+        /// Name of the course in the config (defaults to its title on eCampus)
         #[arg(long, requires = "save")]
         name: Option<String>,
 

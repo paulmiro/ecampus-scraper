@@ -10,6 +10,7 @@ use crate::scraper::scrape_type::ScrapeType;
 use crate::scraper::scrapeables::container_item::extract_container_items;
 use crate::scraper::scrapeables::request::request_page;
 use crate::utils::sanitize::sanitize_name;
+use crate::utils::selector;
 
 #[derive(Debug)]
 pub struct IliasFolder {
@@ -66,5 +67,49 @@ impl Scrapeable for IliasFolder {
 
     fn get_url(&self) -> Url {
         self.url.clone()
+    }
+}
+
+/// The title of an ILIAS container page, e.g. the name of a course.
+pub fn page_title(document: &scraper::Html) -> Option<String> {
+    let og_title = selector(r#"meta[property="og:title"]"#).ok()?;
+    let heading = selector("h1.il-page-content-header").ok()?;
+
+    let title = document
+        .select(&og_title)
+        .find_map(|meta| meta.value().attr("content").map(str::to_string))
+        .or_else(|| {
+            document
+                .select(&heading)
+                .next()
+                .map(|h1| h1.text().collect::<String>())
+        })?;
+
+    let title = title.trim();
+    (!title.is_empty()).then(|| title.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::page_title;
+
+    #[test]
+    fn prefers_og_title_and_falls_back_to_heading() {
+        let page = r#"<html><head><meta property="og:title" content="Linear Algebra (WS)" />
+            <title>Inhalt: Linear Algebra (WS): eCampus</title></head>
+            <body><h1 class="il-page-content-header media-heading">Heading</h1></body></html>"#;
+        assert_eq!(
+            page_title(&scraper::Html::parse_document(page)).as_deref(),
+            Some("Linear Algebra (WS)")
+        );
+
+        let page = r#"<html><body><h1 class="il-page-content-header ilHeader">
+            Linear Algebra </h1></body></html>"#;
+        assert_eq!(
+            page_title(&scraper::Html::parse_document(page)).as_deref(),
+            Some("Linear Algebra")
+        );
+
+        assert_eq!(page_title(&scraper::Html::parse_document("<p>x</p>")), None);
     }
 }

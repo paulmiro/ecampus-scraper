@@ -9,6 +9,8 @@ use crate::scraper::scrapable::Scrapeable;
 use crate::scraper::scrape_object::ScrapeObject;
 use crate::scraper::scrape_options::ScrapeOptions;
 use crate::scraper::scrapeables::builder::build_root_node;
+use crate::scraper::scrapeables::folder::page_title;
+use crate::scraper::scrapeables::request::request_page;
 use crate::tree::downloadable::Downloadable;
 use crate::tree::local_tree_handler::build_tree;
 use crate::tree::local_tree_node::LocalTreeNode;
@@ -55,6 +57,12 @@ impl Course {
 
     pub fn get_root_url(&self) -> Result<Url> {
         Ok(base_url()?.join(&format!("goto.php/fold/{}", self.id))?)
+    }
+
+    /// The course's title on eCampus.
+    pub async fn fetch_title(&self, client: &Client) -> Result<String> {
+        let text = request_page(self.get_root_url()?.as_str(), client).await?;
+        page_title(&scraper::Html::parse_document(&text)).context("Course page has no title")
     }
 
     pub fn build_remote_root(&self, index: usize) -> Result<Box<dyn Scrapeable>> {

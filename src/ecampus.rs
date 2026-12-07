@@ -123,22 +123,35 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
         options: &ScrapeOptions,
     ) -> Result<()> {
         let path = absolute_path(path)?;
-        let name = name.unwrap_or_else(|| id.to_string());
+        let mut course = Course::new(id.to_string(), id, path);
+
+        course.name = match name {
+            Some(name) => name,
+            None => {
+                let client = self.get_client().await?;
+                match course.fetch_title(&client).await {
+                    Ok(title) => title,
+                    Err(e) => {
+                        eprintln!("Could not get the course name, using its ID: {:?}", e);
+                        course.name
+                    }
+                }
+            }
+        };
 
         // check the config before downloading, so a failing save does not come as a surprise
         let config = if save {
             let mut config = self.get_config_or_default()?;
             config.add_course(CourseConfig {
-                name: name.clone(),
+                name: course.name.clone(),
                 id,
-                path: path.clone(),
+                path: course.path.clone(),
             })?;
             Some(config)
         } else {
             None
         };
 
-        let course = Course::new(name, id, path);
         self.sync_courses(std::slice::from_ref(&course), options)
             .await?;
 
