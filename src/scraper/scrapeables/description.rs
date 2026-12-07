@@ -139,6 +139,20 @@ mod tests {
     }
 
     #[test]
+    fn converts_accordion_titles_to_headings() {
+        let content = r#"<!--COPage-PageTop--><div class="ilc_va_cntr_AccordCntr"><div class="ilc_va_icntr_AccordICntr">
+            <div class="il_VAccordionToggleDef"><div class="ilc_va_ihead_AccordIHead" role="button">
+            <div class="ilc_va_ihcap_AccordIHeadCap">Technische <strong>Einstellungen</strong> <!--Break--></div></div></div>
+            <div class="il_VAccordionContentDef ilAccHideContent"><div class="ilc_va_icont_AccordICont">
+            <p class="ilc_Paragraph">Inhalt</p></div></div></div></div>"#;
+
+        assert_eq!(
+            parse_description(&page(content)).unwrap().unwrap().markdown,
+            "## Technische **Einstellungen**\n\nInhalt\n"
+        );
+    }
+
+    #[test]
     fn pages_without_content_have_no_description() {
         assert_eq!(
             parse_description(&page("<div class=\"ilContainerBlock\">x</div>")).unwrap(),

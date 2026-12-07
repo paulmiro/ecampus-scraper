@@ -25,6 +25,9 @@ const SKIPPED_CLASSES: &[&str] = &[
     "il-panel-listing-std-container",
 ];
 
+/// Class prefixes of the titles of vertical and horizontal accordion sections.
+const ACCORDION_TITLE_CLASSES: &[&str] = &["ilc_va_ihcap_", "ilc_ha_ihcap_"];
+
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Markdown {
     /// Trimmed, without a trailing newline
@@ -85,6 +88,16 @@ pub(crate) async fn download_images(
     Ok(())
 }
 
+fn is_accordion_title(element: &Element) -> bool {
+    element.node.attr("class").is_some_and(|class| {
+        class.split_whitespace().any(|c| {
+            ACCORDION_TITLE_CLASSES
+                .iter()
+                .any(|prefix| c.starts_with(prefix))
+        })
+    })
+}
+
 fn has_skipped_class(element: &Element) -> bool {
     element.node.attr("class").is_some_and(|class| {
         class
@@ -113,6 +126,11 @@ fn converter(base: Url, images: Arc<Mutex<Vec<(Url, String)>>>) -> HtmlToMarkdow
             |handlers: &dyn Handlers, element: &Element| {
                 if has_skipped_class(element) {
                     None
+                } else if is_accordion_title(element) {
+                    let title = handlers.walk_children_content(element.node, element.context);
+                    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+                    (!title.is_empty())
+                        .then(|| HandlerResult::from(format!("\n\n## {}\n\n", title)))
                 } else {
                     handlers.fallback(element)
                 }
