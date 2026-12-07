@@ -92,8 +92,8 @@
                               description = "Name of the course, only used for display";
                             };
                             id = lib.mkOption {
-                              type = lib.types.ints.unsigned;
-                              description = "ID of the course or folder (the number in its URL)";
+                              type = lib.types.either lib.types.ints.unsigned lib.types.str;
+                              description = "ID or URL of the course or folder";
                             };
                             path = lib.mkOption {
                               type = lib.types.str;

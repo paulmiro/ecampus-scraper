@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use crate::auth::provider::{AuthProvider, AuthProviderFactory};
 use crate::config::{absolute_path, CourseConfig};
+use crate::course::parse_course_id;
 use crate::ecampus::Ecampus;
 use crate::scraper::scrape_options::ScrapeOptions;
 use crate::tree::printable::Printable;
@@ -48,7 +49,8 @@ pub enum Commands {
 
     /// Download a course once, without it being configured
     Download {
-        /// ID of the course or folder (the number in its URL)
+        /// ID or URL of the course
+        #[arg(value_parser = parse_course_id)]
         id: u32,
 
         /// Directory to download the course's contents into
@@ -72,8 +74,8 @@ pub enum Commands {
         #[arg(value_enum)]
         source: TreeSource,
 
-        /// Only show the configured course with this ID
-        #[arg(long)]
+        /// Only show the configured course with this ID or URL
+        #[arg(long, value_parser = parse_course_id)]
         course: Option<u32>,
 
         #[command(flatten)]
@@ -82,8 +84,8 @@ pub enum Commands {
 
     /// Download new files of the configured courses
     Sync {
-        /// Only sync the configured course with this ID
-        #[arg(long)]
+        /// Only sync the configured course with this ID or URL
+        #[arg(long, value_parser = parse_course_id)]
         course: Option<u32>,
 
         #[command(flatten)]
@@ -122,7 +124,8 @@ pub enum ConfigCoursesCommands {
         /// Course name, only used for display
         name: String,
 
-        /// Course ID
+        /// Course ID or URL
+        #[arg(value_parser = parse_course_id)]
         id: u32,
 
         /// Directory to download the course's contents into
@@ -131,13 +134,15 @@ pub enum ConfigCoursesCommands {
 
     /// Remove a course
     Remove {
-        /// Course ID
+        /// Course ID or URL
+        #[arg(value_parser = parse_course_id)]
         id: u32,
     },
 
     /// Rename a course
     Rename {
-        /// Course ID
+        /// Course ID or URL
+        #[arg(value_parser = parse_course_id)]
         id: u32,
 
         /// New name
@@ -146,16 +151,19 @@ pub enum ConfigCoursesCommands {
 
     /// Change the ID of a course
     UpdateId {
-        /// Old course ID
+        /// Old course ID or URL
+        #[arg(value_parser = parse_course_id)]
         old_id: u32,
 
-        /// New course ID
+        /// New course ID or URL
+        #[arg(value_parser = parse_course_id)]
         new_id: u32,
     },
 
     /// Change the download directory of a course
     SetPath {
-        /// Course ID
+        /// Course ID or URL
+        #[arg(value_parser = parse_course_id)]
         id: u32,
 
         /// New directory

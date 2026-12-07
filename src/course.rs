@@ -15,6 +15,31 @@ use crate::tree::local_tree_node::LocalTreeNode;
 use crate::tree::printable::Printable;
 use crate::tree::tree_comparer::ComparableTreeNode;
 
+/// Takes a course ID or an eCampus URL of the course, e.g.
+/// `https://ecampus.uni-bonn.de/ilias.php?baseClass=ilrepositorygui&ref_id=1234567`.
+/// Anything containing `ref_id=<id>` is accepted, as are permalinks like `/go/fold/<id>`.
+pub fn parse_course_id(input: &str) -> Result<u32> {
+    let input = input.trim();
+
+    let digits = if let Ok(id) = input.parse() {
+        return Ok(id);
+    } else if let Some((_, rest)) = input.split_once("ref_id=") {
+        rest
+    } else if let Some((_, rest)) = input
+        .split_once("/go/")
+        .or_else(|| input.split_once("goto.php/"))
+    {
+        // skip the object type, e.g. "fold/1234567"
+        rest.split_once('/').map(|(_, id)| id).unwrap_or_default()
+    } else {
+        ""
+    };
+
+    let id: String = digits.chars().take_while(char::is_ascii_digit).collect();
+    id.parse()
+        .with_context(|| format!("{:?} is neither a course ID nor an eCampus URL", input))
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct Course {
     pub(crate) name: String,
@@ -73,5 +98,34 @@ impl Course {
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_course_id;
+
+    #[test]
+    fn parses_ids_and_urls() {
+        for input in [
+            "1234567",
+            " 1234567 ",
+            "https://ecampus.uni-bonn.de/ilias.php?baseClass=ilrepositorygui&ref_id=1234567",
+            "ecampus.uni-bonn.de/ilias.php?baseClass=ilrepositorygui&ref_id=1234567",
+            "ilias.php?baseClass=ilrepositorygui&ref_id=1234567",
+            "ref_id=1234567",
+            "https://ecampus.uni-bonn.de/ilias.php?ref_id=1234567&cmd=view",
+            "https://ecampus.uni-bonn.de/go/fold/1234567",
+            "https://ecampus.uni-bonn.de/goto.php/fold/1234567",
+        ] {
+            assert_eq!(parse_course_id(input).unwrap(), 1234567, "{}", input);
+        }
+    }
+
+    #[test]
+    fn rejects_other_input() {
+        for input in ["", "abc", "ref_id=", "https://ecampus.uni-bonn.de/", "-5"] {
+            assert!(parse_course_id(input).is_err(), "{}", input);
+        }
     }
 }

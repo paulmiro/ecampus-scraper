@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::course::Course;
+use crate::course::{parse_course_id, Course};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
@@ -20,8 +20,17 @@ pub struct Config {
 
 impl Config {
     pub fn load(file_path: &Path) -> Result<Config> {
-        let text = std::fs::read_to_string(file_path)
+        let mut text = std::fs::read_to_string(file_path)
             .with_context(|| format!("Could not open config file {}", file_path.display()))?;
+
+        if let Some(normalized) = replace_course_urls(&text)
+            .with_context(|| format!("Invalid config file {}", file_path.display()))?
+        {
+            // a read-only config (e.g. from home-manager) still works with the parsed IDs
+            let _ = std::fs::write(file_path, &normalized);
+            text = normalized;
+        }
+
         let mut config: Config = toml::from_str(&text)
             .with_context(|| format!("Failed to parse config file {}", file_path.display()))?;
         config.file = file_path.to_path_buf();
@@ -173,4 +182,77 @@ pub fn get_config_dir() -> Result<PathBuf> {
     }
 
     Ok(config_dir)
+}
+
+/// Replaces course URLs given as `id` with the IDs they contain, keeping the
+/// rest of the file as it is. `None` if there was nothing to replace.
+fn replace_course_urls(text: &str) -> Result<Option<String>> {
+    let mut document: toml_edit::DocumentMut = text.parse()?;
+    let mut changed = false;
+
+    let mut replace = |id: &mut toml_edit::Value| -> Result<()> {
+        if let Some(url) = id.as_str() {
+            let decor = id.decor().clone();
+            *id = toml_edit::Value::from(i64::from(parse_course_id(url)?));
+            *id.decor_mut() = decor;
+            changed = true;
+        }
+        Ok(())
+    };
+
+    match document.get_mut("courses") {
+        Some(toml_edit::Item::ArrayOfTables(courses)) => {
+            for course in courses.iter_mut() {
+                if let Some(id) = course.get_mut("id").and_then(|id| id.as_value_mut()) {
+                    replace(id)?;
+                }
+            }
+        }
+        Some(toml_edit::Item::Value(toml_edit::Value::Array(courses))) => {
+            for course in courses.iter_mut() {
+                if let Some(id) = course.as_inline_table_mut().and_then(|c| c.get_mut("id")) {
+                    replace(id)?;
+                }
+            }
+        }
+        _ => {}
+    }
+
+    Ok(changed.then(|| document.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::replace_course_urls;
+
+    #[test]
+    fn replaces_urls_and_keeps_formatting() {
+        let text = r#"# my courses
+[[courses]]
+name = "Geo"
+id = "https://ecampus.uni-bonn.de/ilias.php?baseClass=ilrepositorygui&ref_id=1234567"
+path = "~/geo"
+
+[[courses]]
+name = "Other"
+id = 7
+path = "~/other"
+"#;
+        let expected = text.replace(
+            r#""https://ecampus.uni-bonn.de/ilias.php?baseClass=ilrepositorygui&ref_id=1234567""#,
+            "1234567",
+        );
+        assert_eq!(replace_course_urls(text).unwrap(), Some(expected));
+    }
+
+    #[test]
+    fn leaves_ids_alone() {
+        let text = "[[courses]]\nname = \"Geo\"\nid = 1234567\npath = \"~/geo\"\n";
+        assert_eq!(replace_course_urls(text).unwrap(), None);
+        assert_eq!(
+            replace_course_urls("courses = [{ name = \"a\", id = \"ref_id=5\", path = \"/a\" }]")
+                .unwrap(),
+            Some("courses = [{ name = \"a\", id = 5, path = \"/a\" }]\n".to_string())
+        );
+    }
 }

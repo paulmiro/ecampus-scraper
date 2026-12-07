@@ -54,11 +54,11 @@ The configuration is stored in a TOML file located at `~/.config/ecampus-scraper
 ```toml
 [[courses]]
 name = "Linear Algebra"              # only used for display
-id = 1234567                         # ILIAS ref_id of the course or folder (the number in its URL)
+id = 1234567                         # ID of the course or folder, or its URL (see below)
 path = "~/University/Linear Algebra" # the course's contents are downloaded directly into this directory
 ```
 
-The `path` of a course must be absolute or start with `~/`. Courses can also be added with `ecampus-scraper config course add <NAME> <ID> <PATH>` or `ecampus-scraper download <ID> <PATH> --save`.
+Instead of the ID, the URL of the course can be given, e.g. `https://ecampus.uni-bonn.de/ilias.php?baseClass=ilrepositorygui&ref_id=1234567`; this also works for all commands. The `path` of a course must be absolute or start with `~/`. Courses can also be added with `ecampus-scraper config course add <NAME> <ID> <PATH>` or `ecampus-scraper download <ID> <PATH> --save`.
 
 ### Credentials
 
