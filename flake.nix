@@ -89,8 +89,9 @@
                         lib.types.submodule {
                           options = {
                             name = lib.mkOption {
-                              type = lib.types.str;
-                              description = "Name of the course, only used for display";
+                              type = lib.types.nullOr lib.types.str;
+                              default = null;
+                              description = "Name of the course, shown in output and usable instead of the ID in commands";
                             };
                             id = lib.mkOption {
                               type = lib.types.either lib.types.ints.unsigned lib.types.str;
@@ -121,7 +122,12 @@
               xdg.configFile."ecampus-scraper/config.toml" =
                 lib.mkIf options.programs.ecampus-scraper.settings.isDefined
                   {
-                    source = (pkgs.formats.toml { }).generate "config.toml" cfg.settings;
+                    source = (pkgs.formats.toml { }).generate "config.toml" (
+                      cfg.settings
+                      // {
+                        courses = map (lib.filterAttrs (_: value: value != null)) cfg.settings.courses;
+                      }
+                    );
                   };
             };
           };

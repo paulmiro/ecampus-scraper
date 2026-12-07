@@ -99,7 +99,11 @@ impl Config {
             .courses
             .iter()
             .enumerate()
-            .filter(|(_, c)| c.name.to_lowercase() == query)
+            .filter(|(_, c)| {
+                c.name
+                    .as_ref()
+                    .is_some_and(|name| name.to_lowercase() == query)
+            })
             .map(|(index, _)| index);
 
         if let Some(index) = by_name.next() {
@@ -127,7 +131,7 @@ impl fmt::Display for Config {
             writeln!(
                 f,
                 "  - {} ({}) -> {}",
-                course.name,
+                course.display_name(),
                 course.id,
                 course.path.display()
             )?;
@@ -140,18 +144,29 @@ impl fmt::Display for Config {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CourseConfig {
     /// Shown in output, and usable instead of the ID in commands
-    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     pub id: u32,
     /// Directory the course is downloaded into; absolute or starting with `~/`
     pub path: PathBuf,
 }
 
 impl CourseConfig {
-    pub fn into_course(self) -> Result<Course> {
-        let path = expand_path(&self.path)
-            .with_context(|| format!("Invalid path for course {} ({})", self.name, self.id))?;
+    /// The name of the course, or its ID if it has none.
+    pub fn display_name(&self) -> String {
+        self.name.clone().unwrap_or_else(|| self.id.to_string())
+    }
 
-        Ok(Course::new(self.name, self.id, path))
+    pub fn into_course(self) -> Result<Course> {
+        let path = expand_path(&self.path).with_context(|| {
+            format!(
+                "Invalid path for course {} ({})",
+                self.display_name(),
+                self.id
+            )
+        })?;
+
+        Ok(Course::new(self.display_name(), self.id, path))
     }
 }
 
@@ -254,13 +269,26 @@ mod tests {
             courses: courses
                 .iter()
                 .map(|(name, id)| CourseConfig {
-                    name: name.to_string(),
+                    name: Some(name.to_string()),
                     id: *id,
                     path: PathBuf::from("/courses"),
                 })
                 .collect(),
             file: PathBuf::new(),
         }
+    }
+
+    #[test]
+    fn names_are_optional() {
+        let config: Config = toml::from_str("[[courses]]\nid = 7\npath = \"/a\"\n").unwrap();
+        let course = config.courses.first().unwrap();
+
+        assert_eq!(course.name, None);
+        assert_eq!(course.display_name(), "7");
+        assert_eq!(
+            toml::to_string(&config).unwrap(),
+            "[[courses]]\nid = 7\npath = \"/a\"\n"
+        );
     }
 
     #[test]

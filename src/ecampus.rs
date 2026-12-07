@@ -155,25 +155,28 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
         let path = absolute_path(path)?;
         let mut course = Course::new(id.to_string(), id, path);
 
-        course.name = match name {
-            Some(name) => name,
+        let name = match name {
+            Some(name) => Some(name),
             None => {
                 let client = self.get_client().await?;
                 match course.fetch_title(&client).await {
-                    Ok(title) => title,
+                    Ok(title) => Some(title),
                     Err(e) => {
                         eprintln!("Could not get the course name, using its ID: {:?}", e);
-                        course.name
+                        None
                     }
                 }
             }
         };
+        if let Some(name) = &name {
+            course.name = name.clone();
+        }
 
         // check the config before downloading, so a failing save does not come as a surprise
         let config = if save {
             let mut config = self.get_config_or_default()?;
             config.add_course(CourseConfig {
-                name: course.name.clone(),
+                name,
                 id,
                 path: course.path.clone(),
             })?;

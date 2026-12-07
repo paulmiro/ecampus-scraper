@@ -98,7 +98,6 @@ pub enum Commands {
         source: TreeSource,
 
         /// Only show the configured course with this name, ID or URL
-        #[arg(long)]
         course: Option<String>,
 
         #[command(flatten)]
@@ -108,7 +107,6 @@ pub enum Commands {
     /// Download new and changed files of the configured courses
     Sync {
         /// Only sync the configured course with this name, ID or URL
-        #[arg(long)]
         course: Option<String>,
 
         #[command(flatten)]
@@ -147,15 +145,16 @@ pub enum ConfigCoursesCommands {
 
     /// Add a course
     Add {
-        /// Course name, shown in output and usable instead of the ID in other commands
-        name: String,
-
         /// Course ID or URL
         #[arg(value_parser = parse_course_id)]
         id: u32,
 
         /// Directory to download the course's contents into
         path: PathBuf,
+
+        /// Course name, shown in output and usable instead of the ID in other commands
+        #[arg(long)]
+        name: Option<String>,
     },
 
     /// Remove a course
@@ -262,25 +261,27 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
                     for course in self.get_config()?.courses {
                         println!(
                             "{} - {} - {}",
-                            course.name.color(Color::Green),
+                            course.display_name().color(Color::Green),
                             course.id.to_string().color(Color::Blue),
                             course.path.display()
                         );
                     }
                 }
-                ConfigCoursesCommands::Add { name, id, path } => {
+                ConfigCoursesCommands::Add { id, path, name } => {
                     let mut config = self.get_config_or_default()?;
-
-                    config.add_course(CourseConfig {
-                        name: name.clone(),
+                    let course = CourseConfig {
+                        name,
                         id,
                         path: absolute_path(&path)?,
-                    })?;
+                    };
+                    let display_name = course.display_name();
+
+                    config.add_course(course)?;
 
                     config.save()?;
                     println!(
                         "Added course: {} ({})",
-                        name.color(Color::Green),
+                        display_name.color(Color::Green),
                         id.to_string().color(Color::Blue)
                     );
                 }
@@ -292,7 +293,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
                     config.save()?;
                     println!(
                         "Removed course: {} ({})",
-                        course.name.color(Color::Green),
+                        course.display_name().color(Color::Green),
                         course.id.to_string().color(Color::Blue)
                     );
                 }
@@ -300,7 +301,8 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
                     let mut config = self.get_config()?;
 
                     let course = config.get_course(&course)?;
-                    let old_name = std::mem::replace(&mut course.name, name.clone());
+                    let old_name = course.display_name();
+                    course.name = Some(name.clone());
 
                     config.save()?;
                     println!(
@@ -314,7 +316,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
 
                     let course = config.get_course(&course)?;
                     let old_id = std::mem::replace(&mut course.id, new_id);
-                    let name = course.name.clone();
+                    let name = course.display_name();
 
                     config.save()?;
                     println!(
@@ -330,7 +332,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
 
                     let course = config.get_course(&course)?;
                     course.path = path.clone();
-                    let name = course.name.clone();
+                    let name = course.display_name();
 
                     config.save()?;
                     println!(
