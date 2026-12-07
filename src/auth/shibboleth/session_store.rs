@@ -2,29 +2,20 @@ use anyhow::{Context, Ok, Result};
 use reqwest::cookie::Jar;
 use reqwest::redirect::Policy;
 use reqwest::Url;
-use reqwest::{Client, Response};
+use reqwest::Client;
 use serde_json::to_string;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
 
-pub fn session_store(r: Response, session_file: &PathBuf) -> Result<()> {
-    let cookies: HashMap<String, String> = r
-        .headers()
-        .get_all("Set-Cookie")
-        .iter()
-        .filter_map(|value| {
-            let parts: Vec<&str> = value.to_str().ok()?.split(';').collect();
-            let name_value: Vec<&str> = parts[0].split('=').collect();
-            if name_value.len() == 2 {
-                Some((
-                    name_value[0].trim().to_string(),
-                    name_value[1].trim().to_string(),
-                ))
-            } else {
-                None
-            }
+/// `cookie_header` is a `Cookie` request header value, e.g. "a=1; b=2".
+pub fn session_store(cookie_header: &str, session_file: &PathBuf) -> Result<()> {
+    let cookies: HashMap<String, String> = cookie_header
+        .split(';')
+        .filter_map(|pair| {
+            let (name, value) = pair.split_once('=')?;
+            Some((name.trim().to_string(), value.trim().to_string()))
         })
         .collect();
 
@@ -53,19 +44,17 @@ pub fn load_session(
     print_cookies: bool,
     session_file: &PathBuf,
 ) -> Result<Client> {
-    let url = Url::parse("https://ilias.studium.kit.edu").unwrap();
+    let url = Url::parse("https://ecampus.uni-bonn.de").unwrap();
     let cookies = session_load_json(session_file)?;
-    let mut cookie_str: String = String::new();
-
-    for (key, value) in cookies {
-        cookie_str.push_str(&format!("{}={};", key, value));
-    }
 
     let jar = Jar::default();
     if print_cookies {
-        println!("Cookies loaded: {}", cookie_str);
+        println!("Cookies loaded: {}", cookies.keys().cloned().collect::<Vec<_>>().join(", "));
     }
-    jar.add_cookie_str(&cookie_str, &url);
+    // add_cookie_str parses a single Set-Cookie value, so each cookie is added separately
+    for (key, value) in cookies {
+        jar.add_cookie_str(&format!("{}={}", key, value), &url);
+    }
 
     let client = Client::builder()
         .redirect(redirect)

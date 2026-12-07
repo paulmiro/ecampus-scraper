@@ -26,7 +26,7 @@ impl Course {
     }
 
     pub fn get_root_url(&self) -> Url {
-        format!("https://ilias.studium.kit.edu/goto.php/fold/{}", self.id)
+        format!("https://ecampus.uni-bonn.de/goto.php/fold/{}", self.id)
             .parse()
             .unwrap()
     }

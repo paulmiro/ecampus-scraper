@@ -55,7 +55,7 @@ fn fix_url(url: String) -> String {
         return url;
     }
 
-    format!("https://ilias.studium.kit.edu/{}", url)
+    format!("https://ecampus.uni-bonn.de/{}", url)
 }
 
 pub fn build_scrapeable(

@@ -46,7 +46,7 @@ impl Scrapeable for IliasMediaLibrary {
             .find("&async=true'")
             .context("Failed to find the end of the media library url in the page text")?;
 
-        let async_url = "https://ilias.studium.kit.edu".to_owned()
+        let async_url = "https://ecampus.uni-bonn.de".to_owned()
             + &text[(start_async_url_index + 6)..(end_async_url_index + 11)];
 
         //println!("Scraping media library with ACTUAL URL: {:#?}", async_url);

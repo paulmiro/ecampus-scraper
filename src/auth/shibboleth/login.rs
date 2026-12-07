@@ -1,33 +1,122 @@
 use anyhow::{Context, Ok, Result};
-use reqwest::header::HeaderMap;
+use reqwest::cookie::{CookieStore, Jar};
 use reqwest::redirect::Policy;
-use reqwest::Client;
+use reqwest::{Client, Url};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use crate::auth::shibboleth::credentials::Credentials;
 use crate::auth::shibboleth::session_store::{load_session, session_available, session_store};
 
 use indicatif::{ProgressBar, ProgressStyle};
 
+const ILIAS_BASE_URL: &str = "https://ecampus.uni-bonn.de";
+
 async fn verify(client: &Client) -> Result<()> {
     let r = client
-        .get("https://ilias.studium.kit.edu/ilias.php?baseClass=ildashboardgui&cmdNode=9l:wa&cmdClass=ilPersonalProfileGUI")
+        .get(format!("{ILIAS_BASE_URL}/ilias.php?baseClass=ildashboardgui"))
         .send()
         .await
         .context("Failed to send verification request")?;
 
-    let location = r
-        .headers()
-        .get("Location")
-        .context("Failed to get Location header")?
-        .to_str()
-        .context("Failed to convert Location header to string")?;
+    if r.status().is_redirection() {
+        let location = r
+            .headers()
+            .get("Location")
+            .and_then(|l| l.to_str().ok())
+            .unwrap_or_default();
 
-    if location.contains("/login.php") {
-        anyhow::bail!("Session invalid");
+        if location.contains("login.php") {
+            anyhow::bail!("Session invalid");
+        }
     }
 
     Ok(())
+}
+
+/// The first form of a page, with every field it would submit by default.
+struct Form {
+    action: Url,
+    fields: Vec<(String, String)>,
+}
+
+impl Form {
+    fn parse(page_url: &Url, html: &str) -> Result<Form> {
+        let document = scraper::Html::parse_document(html);
+        let form_selector = scraper::Selector::parse("form").unwrap();
+        let field_selector = scraper::Selector::parse("input[name], button[name]").unwrap();
+
+        let form = document
+            .select(&form_selector)
+            .next()
+            .context("Page contains no form")?;
+
+        let action = match form.value().attr("action") {
+            Some(action) if !action.is_empty() => page_url
+                .join(action)
+                .context("Failed to resolve form action")?,
+            _ => page_url.clone(),
+        };
+
+        let is_submit = |field: &scraper::ElementRef| {
+            let kind = field.value().attr("type");
+            match field.value().name() {
+                "button" => kind.is_none_or(|kind| kind == "submit"),
+                _ => kind == Some("submit"),
+            }
+        };
+        let to_pair = |field: scraper::ElementRef| {
+            (
+                field.value().attr("name").unwrap().to_string(),
+                field.value().attr("value").unwrap_or_default().to_string(),
+            )
+        };
+
+        let mut fields: Vec<(String, String)> = form
+            .select(&field_selector)
+            .filter(|field| {
+                let kind = field.value().attr("type").unwrap_or_default();
+                let unchecked = matches!(kind, "checkbox" | "radio")
+                    && field.value().attr("checked").is_none();
+                !unchecked && !is_submit(field)
+            })
+            .map(to_pair)
+            .collect();
+
+        // A browser also sends the name of the submit button that was clicked
+        if let Some(button) = form.select(&field_selector).find(is_submit) {
+            let (name, value) = to_pair(button);
+            if !fields.iter().any(|(n, _)| *n == name) {
+                fields.push((name, value));
+            }
+        }
+
+        Ok(Form { action, fields })
+    }
+
+    fn has_field(&self, name: &str) -> bool {
+        self.fields.iter().any(|(n, _)| n == name)
+    }
+
+    fn set(&mut self, name: &str, value: &str) {
+        match self.fields.iter_mut().find(|(n, _)| n == name) {
+            Some(field) => field.1 = value.to_string(),
+            None => self.fields.push((name.to_string(), value.to_string())),
+        }
+    }
+
+    async fn submit(&self, client: &Client) -> Result<(Url, String)> {
+        let r = client
+            .post(self.action.clone())
+            .form(&self.fields)
+            .send()
+            .await
+            .with_context(|| format!("Failed to submit form to {}", self.action))?;
+        let url = r.url().clone();
+        let text = r.text().await.context("Failed to read response")?;
+
+        Ok((url, text))
+    }
 }
 
 pub async fn login(
@@ -49,158 +138,85 @@ pub async fn login(
         }
     }
 
+    let jar = Arc::new(Jar::default());
     let client = Client::builder()
-        .cookie_store(true)
-        .redirect(Policy::none())
+        .cookie_provider(jar.clone())
         .build()
         .context("Could not build login client")?;
 
-    let pb = ProgressBar::new(6);
+    let base_url = Url::parse(ILIAS_BASE_URL).unwrap();
+
+    let pb = ProgressBar::new(4);
     pb.set_style(
         ProgressStyle::default_bar()
             .template("{bar:40.cyan/blue} {pos}/{len} {msg}")
             .unwrap(),
     );
 
-    // Step 1: initial login page
-    pb.set_message("Requesting login page");
-
-    let response = client
-        .get("https://ilias.studium.kit.edu/shib_login.php")
-        .send()
-        .await
-        .context("Failed to send initial login page request")?;
-
-    pb.inc(1);
-
-    // Step 2: SAML redirect
-    pb.set_message("Following SAML redirect");
-
-    let url = response
-        .headers()
-        .get("Location")
-        .context("Failed to get SAML redirect Location header")?
-        .to_str()
-        .context("Failed to convert SAML redirect Location header to string")?;
-
-    let r = client
-        .get(url)
-        .send()
-        .await
-        .context("Failed to follow SAML redirect")?;
-
-    pb.inc(1);
-
-    // Step 3: IDP login page
+    // Step 1: follow the SAML redirects to the identity provider
     pb.set_message("Loading identity provider");
 
-    let idp_redirect_url = r
-        .headers()
-        .get("Location")
-        .context("Failed to get identity provider redirect Location header")?
-        .to_str()
-        .context("Failed to convert identity provider redirect Location header to string")?;
-
-    let url = format!("https://idp.scc.kit.edu{}", idp_redirect_url);
     let r = client
-        .get(&url)
+        .get(base_url.join("saml.php").unwrap())
         .send()
         .await
-        .context("Failed to load identity provider login page")?;
-    let text = r
+        .context("Failed to start SAML login")?;
+    let mut url = r.url().clone();
+    let mut text = r
         .text()
         .await
-        .context("Failed to read identity provider login page text")?;
+        .context("Failed to read identity provider page")?;
+
+    let mut form = Form::parse(&url, &text).context("Unexpected identity provider page")?;
+
+    // The IdP may first show a page that checks for browser local storage support
+    if !form.has_field("j_username") && form.has_field("shib_idp_ls_supported") {
+        (url, text) = form.submit(&client).await?;
+        form = Form::parse(&url, &text).context("Unexpected identity provider page")?;
+    }
 
     pb.inc(1);
 
-    // Step 4: submit credentials
+    // Step 2: submit credentials
     pb.set_message("Submitting credentials");
 
-    let csrf_token =
-        extract_secret(&text, "csrf_token", "\" />").context("Could not extract CSRF token")?;
-    let payload = format!(
-        "csrf_token={}&j_username={}&j_password={}&_eventId_proceed=",
-        csrf_token, credentials.username, credentials.password
-    );
-
-    let mut headers = HeaderMap::new();
-    headers.insert(
-        "Content-Type",
-        "application/x-www-form-urlencoded".parse().unwrap(),
-    );
-
-    let r = client
-        .post(&url)
-        .headers(headers)
-        .body(payload)
-        .send()
-        .await?;
-    let text = r.text().await?.clone();
+    if !form.has_field("j_username") {
+        anyhow::bail!("Could not find login form on identity provider page {}", url);
+    }
+    form.set("j_username", &credentials.username);
+    form.set("j_password", &credentials.password);
+    (url, text) = form.submit(&client).await?;
 
     pb.inc(1);
 
-    // Step 5: confirm SAML response
+    // Step 3: forward the SAML response to ILIAS
     pb.set_message("Confirming SAML response");
-    let saml_response = extract_secret(&text, "SAMLResponse", "\"/>")
-        .context("Could not extract SAML secret (Probably wrong username/password)")?;
-    let payload = format!(
-        "RelayState=https%3A%2F%2Filias.studium.kit.edu%2Fshib_login.php&SAMLResponse={}",
-        urlencoding::encode(&saml_response)
-    );
 
-    let mut headers = HeaderMap::new();
-    headers.insert(
-        "Content-Type",
-        "application/x-www-form-urlencoded".parse().unwrap(),
-    );
-
-    client
-        .post("https://ilias.studium.kit.edu/Shibboleth.sso/SAML2/POST")
-        .headers(headers)
-        .body(payload)
-        .send()
-        .await
-        .context("Failed to confirm SAML response")?;
+    let form = Form::parse(&url, &text)
+        .ok()
+        .filter(|form| form.has_field("SAMLResponse"))
+        .context("Could not extract SAML response (probably wrong username/password)")?;
+    let (url, _) = form.submit(&client).await?;
 
     pb.inc(1);
 
-    // Step 6: finalize login
+    // Step 4: make sure ILIAS accepted the login
     pb.set_message("Finalizing login");
 
-    let r = client
-        .get("https://ilias.studium.kit.edu/shib_login.php")
-        .send()
-        .await
-        .context("Failed to finalize login")?;
+    if url.path().ends_with("login.php") {
+        anyhow::bail!("ILIAS did not accept the login (ended up at {})", url);
+    }
+
+    let cookies = jar
+        .cookies(&base_url)
+        .context("ILIAS did not set any session cookies")?;
+    session_store(
+        cookies.to_str().context("Invalid session cookies")?,
+        session_file,
+    )?;
 
     pb.inc(1);
-
     pb.finish_with_message("Login successful ✔");
 
-    session_store(r, session_file)?;
     load_session(policy, true, session_file)
-}
-
-fn extract_secret(text: &str, name: &str, end_str: &str) -> Result<String> {
-    // get start index of saml response
-    let saml_index_search_str = format!("<input type=\"hidden\" name=\"{}\" value=", name);
-    let saml_index_search = text
-        .find(&saml_index_search_str)
-        .context("Failed to find SAML secret start index")?;
-    let saml_index = saml_index_search + saml_index_search_str.len() + 1;
-
-    // get end index of saml response
-    let saml_index_end = text
-        .get(saml_index..)
-        .context("Failed to get SAML secret substring")?
-        .find(end_str)
-        .context("Failed to find SAML secret end index")?;
-
-    let secret = text
-        .get(saml_index..saml_index + saml_index_end)
-        .context("Failed to extract SAML secret")?
-        .to_string();
-
-    Ok(secret)
 }

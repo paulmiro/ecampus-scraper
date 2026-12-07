@@ -32,7 +32,7 @@ impl Scrapeable for IliasSubmissions {
             .split("/")
             .last()
             .context("Invalid submission url")?;
-        let url = format!( "https://ilias.studium.kit.edu/ilias.php?baseClass=ilexercisehandlergui&cmd=showOverview&ref_id={}&mode=all", object_id);
+        let url = format!( "https://ecampus.uni-bonn.de/ilias.php?baseClass=ilexercisehandlergui&cmd=showOverview&ref_id={}&mode=all", object_id);
 
         let text = request_page(url.as_str(), client).await?;
         let document = scraper::Html::parse_document(&text);
