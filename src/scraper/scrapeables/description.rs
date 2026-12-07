@@ -167,7 +167,18 @@ fn table_handler(handlers: &dyn Handlers, element: &Element) -> Option<HandlerRe
     let mut lines: Vec<String> = rows.iter().map(|row| line(row)).collect();
     lines.insert(1, line(&vec!["---".to_string(); columns]));
 
-    Some(HandlerResult::from(format!("\n\n{}\n\n", lines.join("\n"))))
+    let caption = children(element.node)
+        .find(|child| child.tag_name() == Some("caption"))
+        .map(|caption| {
+            table_cell(&handlers.walk_children_content(&caption, MdContext::BLOCK)) + "\n\n"
+        })
+        .unwrap_or_default();
+
+    Some(HandlerResult::from(format!(
+        "\n\n{}{}\n\n",
+        caption,
+        lines.join("\n")
+    )))
 }
 
 fn children<'a>(node: &Node<'a>) -> impl Iterator<Item = Node<'a>> + use<'a> {
@@ -309,6 +320,22 @@ mod tests {
              | --- | --- |\n\
              | a<br>b\\|c | Montag |\n\
              | d |  |\n"
+        );
+    }
+
+    #[test]
+    fn converts_tables_with_header_cells() {
+        let content = r#"<!--COPage-PageTop--><table><caption>Plan</caption>
+            <thead><tr><th>Tag</th><th>Raum</th></tr></thead>
+            <tbody><tr><th>Montag</th><td>0.008</td></tr><tr><td>Dienstag</td><td><em>0.012</em></td></tr></tbody></table>"#;
+
+        assert_eq!(
+            parse_description(&page(content)).unwrap().unwrap().markdown,
+            "Plan\n\n\
+             | Tag | Raum |\n\
+             | --- | --- |\n\
+             | Montag | 0.008 |\n\
+             | Dienstag | *0.012* |\n"
         );
     }
 
