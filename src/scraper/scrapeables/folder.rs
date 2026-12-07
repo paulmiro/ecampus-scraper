@@ -3,11 +3,12 @@ use reqwest::Client;
 use reqwest::Url;
 use uuid::Uuid;
 
-use crate::scraper::scrapable::{Scrapeable, build_scrapeable};
+use crate::scraper::scrapable::{Scrapeable, TransientScrapeable, build_scrapeable};
 use crate::scraper::scrape_object::ScrapeObject;
 use crate::scraper::scrape_options::ScrapeOptions;
 use crate::scraper::scrape_type::ScrapeType;
 use crate::scraper::scrapeables::container_item::extract_container_items;
+use crate::scraper::scrapeables::description::{DESCRIPTION_FILE, parse_description};
 use crate::scraper::scrapeables::request::request_page_with_url;
 use crate::utils::sanitize::sanitize_name;
 use crate::utils::selector;
@@ -64,12 +65,12 @@ impl Scrapeable for IliasFolder {
         );
 
         // extract links from every known container layout (list rows and cards)
-        let links: Vec<Box<dyn Scrapeable + Send + Sync>> = extract_container_items(&document)
+        let mut links: Vec<Box<dyn Scrapeable + Send + Sync>> = extract_container_items(&document)
             .into_iter()
             .enumerate()
             .filter_map(|(idx, item)| {
                 build_scrapeable(
-                    idx,
+                    idx.saturating_add(1),
                     result.id.into(),
                     item.href,
                     sanitize_name(item.name),
@@ -77,6 +78,19 @@ impl Scrapeable for IliasFolder {
                 )
             })
             .collect();
+
+        // the content is fetched again when downloading, as its images need fresh tokens
+        match parse_description(&text) {
+            Ok(Some(_)) => links.push(Box::new(TransientScrapeable {
+                parent: result.id.into(),
+                order_index: 0,
+                item_type: ScrapeType::Description,
+                url: self.url.clone(),
+                name: DESCRIPTION_FILE.to_string(),
+            })),
+            Ok(None) => {}
+            Err(e) => eprintln!("Could not read the description of {}: {:?}", self.name, e),
+        }
 
         Ok((result, links))
     }

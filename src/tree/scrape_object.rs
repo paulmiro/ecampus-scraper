@@ -7,6 +7,7 @@ use url::Url;
 use crate::scraper::scrape_object::ScrapeObject;
 use crate::scraper::scrape_options::ScrapeOptions;
 use crate::scraper::scrape_type::ScrapeType;
+use crate::scraper::scrapeables::description::save_description;
 use crate::tree::downloadable::{Downloadable, download_file, save_link};
 use crate::tree::linkable::Linkable;
 use crate::tree::printable::Printable;
@@ -69,6 +70,9 @@ impl Downloadable<ScrapeObject> for ScrapeObject {
         if let Some(url) = self.get_url() {
             if self.item_type.eq(&ScrapeType::Link) {
                 save_link(url, self.get_name(), path)?;
+            } else if self.item_type.eq(&ScrapeType::Description) {
+                println!(">> Saving description to {:?}", path);
+                save_description(client, &url, &path).await?;
             } else {
                 println!(
                     ">> Downloading {} to {:?}",
@@ -86,6 +90,7 @@ impl Downloadable<ScrapeObject> for ScrapeObject {
     fn should_download(&self, scrape_options: &ScrapeOptions) -> bool {
         self.item_type.eq(&ScrapeType::File)
             || self.item_type.eq(&ScrapeType::Link)
+            || self.item_type.eq(&ScrapeType::Description)
             || scrape_options.videos && self.item_type.eq(&ScrapeType::Video)
     }
 }

@@ -13,6 +13,7 @@ pub enum ScrapeType {
     File,
     Video,
     Calender,
+    Description,
     Ignore,
 }
 
@@ -29,6 +30,7 @@ impl ScrapeType {
             ScrapeType::File => Color::Green,
             ScrapeType::Video => Color::Red,
             ScrapeType::Calender => Color::Green,
+            ScrapeType::Description => Color::Green,
             ScrapeType::Ignore => Color::Green,
         }
     }

@@ -9,4 +9,4 @@ pub mod tree_comparer;
 pub mod tree_connector;
 
 mod linkable;
-mod tree_node;
+pub(crate) mod tree_node;

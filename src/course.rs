@@ -1,14 +1,16 @@
 use anyhow::{Context, Result};
 use colored::Colorize;
 use reqwest::Client;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use url::Url;
 
 use crate::ecampus::base_url;
 use crate::scraper::scrapable::Scrapeable;
 use crate::scraper::scrape_object::ScrapeObject;
 use crate::scraper::scrape_options::ScrapeOptions;
+use crate::scraper::scrape_type::ScrapeType;
 use crate::scraper::scrapeables::builder::build_root_node;
+use crate::scraper::scrapeables::description::save_description;
 use crate::scraper::scrapeables::folder::{is_registration_page, page_title};
 use crate::scraper::scrapeables::request::request_page_with_url;
 use crate::tree::downloadable::Downloadable;
@@ -16,6 +18,7 @@ use crate::tree::local_tree_handler::build_tree;
 use crate::tree::local_tree_node::LocalTreeNode;
 use crate::tree::printable::Printable;
 use crate::tree::tree_comparer::ComparableTreeNode;
+use crate::tree::tree_node::TreeNode;
 
 /// Takes a course ID or an eCampus URL of the course, e.g.
 /// `https://ecampus.uni-bonn.de/ilias.php?baseClass=ilrepositorygui&ref_id=1234567`.
@@ -102,6 +105,17 @@ impl Course {
         std::fs::create_dir_all(&self.path)
             .with_context(|| format!("Could not create directory {}", self.path.display()))?;
 
+        // descriptions change, unlike files, so existing ones are updated as well
+        let mut existing = Vec::new();
+        existing_descriptions(&remote_tree_root, &self.path, &mut existing);
+        for (url, dir) in existing {
+            match save_description(client, &url, &dir).await {
+                Ok(true) => println!(">> Updated description in {:?}", dir),
+                Ok(false) => {}
+                Err(e) => eprintln!("Could not update the description in {:?}: {:?}", dir, e),
+            }
+        }
+
         // the course's contents go directly into its directory
         for child in &result.children {
             child
@@ -110,6 +124,19 @@ impl Course {
         }
 
         Ok(())
+    }
+}
+
+/// The page urls and directories of the descriptions below `node` that were downloaded before.
+fn existing_descriptions(node: &ScrapeObject, dir: &Path, out: &mut Vec<(Url, PathBuf)>) {
+    for child in &node.children {
+        if child.item_type == ScrapeType::Description {
+            if dir.join(&child.name).exists() {
+                out.push((child.url.clone(), dir.to_path_buf()));
+            }
+        } else if child.is_container() {
+            existing_descriptions(child, &dir.join(&child.name), out);
+        }
     }
 }
 

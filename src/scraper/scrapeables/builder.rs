@@ -84,6 +84,13 @@ impl ScrapeType {
                 url,
                 name,
             }),
+            ScrapeType::Description => Box::new(TransientScrapeable {
+                order_index,
+                parent,
+                item_type: ScrapeType::Description,
+                url,
+                name,
+            }),
             ScrapeType::Ignore => Box::new(TransientScrapeable {
                 order_index,
                 parent,
