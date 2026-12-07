@@ -6,10 +6,10 @@ Forked from [FelixSmtt/iliasScraper](https://github.com/FelixSmtt/iliasScraper),
 
 ## Features
 
-- Session management with support for Shibboleth authentication via the Uni Bonn Uni-ID
-- JSON-based configuration for courses via CLI
-- Downloading course materials with progress indication
-- Syncing course materials to a local directory
+- Login via Shibboleth with the Uni Bonn Uni-ID, with the session cached between runs
+- One-off downloads of a course into any directory
+- TOML-based configuration of courses, editable via the CLI
+- Syncing new course materials of all configured courses
 
 ## Installation
 
@@ -31,14 +31,15 @@ cargo run -r -- [COMMAND]
 ## Usage
 
 ```
-Usage: ecampus-scraper [OPTIONS] [COMMAND]
+Usage: ecampus-scraper [OPTIONS] <COMMAND>
 
 Commands:
-  tree    Fetch a course tree
-  sync    Sync courses to local storage
-  cli     Start interactive command line interface
-  config  Show or edit configuration
-  help    Print this message or the help of the given subcommand(s)
+  login     Log in and store the session and credentials in the config directory
+  download  Download a course once, without it being configured
+  tree      Print the tree of the configured courses
+  sync      Download new files of the configured courses
+  config    Show or edit configuration
+  help      Print this message or the help of the given subcommand(s)
 
 Options:
       --config <FILE>  Path to config.toml (credentials.toml and session.toml are stored next to it)
@@ -51,14 +52,19 @@ Options:
 The configuration is stored in a TOML file located at `~/.config/ecampus-scraper/config.toml`. You can edit this file directly or use the CLI to manage your courses and settings.
 
 ```toml
-path = "<path_to_download_directory>"
-
 [[courses]]
-name = "<course_name>" # Directory and display name for the course
-id = 1234567           # ILIAS ref_id of the course or folder (the number in its URL)
+name = "Linear Algebra"              # only used for display
+id = 1234567                         # ILIAS ref_id of the course or folder (the number in its URL)
+path = "~/University/Linear Algebra" # the course's contents are downloaded directly into this directory
 ```
 
-On the first run you are asked for your Uni-ID and password. They are stored in plain text in `credentials.toml` next to the config file, and the login session is cached in `session.toml`.
+The `path` of a course must be absolute or start with `~/`. Courses can also be added with `ecampus-scraper config course add <NAME> <ID> <PATH>` or `ecampus-scraper download <ID> <PATH> --save`.
+
+### Credentials
+
+`ecampus-scraper login` logs in and stores the session in `session.toml` and your Uni-ID and password in plain text in `credentials.toml`, both next to the config file and only readable by you. Afterwards, the other commands reuse the session and log in again with the stored credentials when it expires.
+
+When a new login is needed, the Uni-ID and password are taken from the `ECAMPUS_USERNAME` and `ECAMPUS_PASSWORD` environment variables if both are set, otherwise from `credentials.toml`, and otherwise asked for interactively. Only `login` stores them.
 
 ## Nix Integration
 
@@ -66,7 +72,7 @@ This repository provides a nix Flake. You can use it either as a standard packag
 
 ### 1. Using the Home Manager Module (Recommended)
 
-This is the cleanest way to use ecampus-scraper. It handles both the package installation and the creation of `~/.config/ecampus-scraper/config.toml`.
+This is the cleanest way to use ecampus-scraper. It handles both the package installation and the creation of `~/.config/ecampus-scraper/config.toml`. The generated config is read-only, so manage courses in your Home Manager configuration instead of with `config course`.
 
 In your `flake.nix`:
 
@@ -94,10 +100,9 @@ In your `flake.nix`:
           programs.ecampus-scraper = {
             enable = true;
             settings = {
-              path = "/home/user/Documents/University";
               courses = [
-                { name = "Linear Algebra"; id = 1234567; }
-                { name = "Computer Science 1"; id = 7654321; }
+                { name = "Linear Algebra"; id = 1234567; path = "~/University/Linear Algebra"; }
+                { name = "Computer Science 1"; id = 7654321; path = "~/University/CS 1"; }
               ];
             };
           };

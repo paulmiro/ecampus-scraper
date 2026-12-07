@@ -1,11 +1,11 @@
-use anyhow::{Context, Ok, Result};
+use anyhow::{Context, Result};
 use reqwest::redirect::Policy;
 use reqwest::Client;
 use std::fs::create_dir_all;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::auth::provider::{AuthProvider, AuthProviderFactory};
-use crate::config::{get_config_dir, Config};
+use crate::config::{absolute_path, get_config_dir, Config, CourseConfig};
 use crate::course::Course;
 use crate::scraper::scrape_object::ScrapeObject;
 use crate::scraper::scrape_options::ScrapeOptions;
@@ -20,110 +20,145 @@ pub fn base_url() -> reqwest::Url {
 
 #[derive(Clone, Debug)]
 pub struct Ecampus<AuthProviderType: AuthProvider + AuthProviderFactory> {
-    pub courses: Vec<Course>,
-
     client: Option<Client>,
     auth_provider: AuthProviderType,
 
-    base_path: PathBuf,
     pub config_file: PathBuf,
 }
 
 impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderType> {
-    /// Credentials and session are stored next to the config file.
+    /// Credentials and session are stored next to the config file, which does not need to exist.
     pub fn new(config_file: Option<PathBuf>) -> Result<Ecampus<AuthProviderType>> {
         let config_file = match config_file {
-            Some(file) => file,
+            Some(file) => absolute_path(&file)?,
             None => get_config_dir()
                 .context("Could not get config directory")?
                 .join("config.toml"),
         };
-        // parent() of a bare filename is "", which joins as the current directory
         let config_dir = config_file
             .parent()
             .context("Config file path has no parent directory")?
             .to_path_buf();
 
-        // Ensure the directory exists
-        if !config_dir.as_os_str().is_empty() {
-            create_dir_all(&config_dir).context("Could not create config directory")?;
-        }
-
-        let config = Config::load(&config_file).context("Failed to load configuration")?;
-
-        let courses = config
-            .courses
-            .into_iter()
-            .map(|raw_course| raw_course.into_course())
-            .collect();
+        create_dir_all(&config_dir).context("Could not create config directory")?;
 
         let auth_provider =
-            AuthProviderType::new(config_dir.clone(), config_dir.join("session.toml"))?;
+            AuthProviderType::new(config_dir.clone(), config_dir.join("session.toml"));
 
         Ok(Ecampus {
-            courses,
             client: None,
             auth_provider,
-            base_path: config.path,
             config_file,
         })
     }
 
     async fn get_client(&mut self) -> Result<Client> {
         if let Some(client) = &self.client {
-            Ok(client.clone())
-        } else {
-            let client = self
-                .get_auth_provider()
-                .authenticate(Policy::default())
-                .await?;
-
-            self.client = Some(client.clone());
-
-            Ok(client)
+            return Ok(client.clone());
         }
+
+        let client = self.auth_provider.authenticate(Policy::default()).await?;
+        self.client = Some(client.clone());
+
+        Ok(client)
     }
 
     pub fn get_config(&self) -> Result<Config> {
-        Config::load(&self.config_file).context("Failed to load configuration")
+        Config::load(&self.config_file).with_context(|| {
+            format!(
+                "Failed to load configuration. Add a course with `config course add` \
+                 or `download --save` to create {}",
+                self.config_file.display()
+            )
+        })
+    }
+
+    pub fn get_config_or_default(&self) -> Result<Config> {
+        Config::load_or_default(&self.config_file).context("Failed to load configuration")
     }
 
     pub fn get_auth_provider(&self) -> &AuthProviderType {
         &self.auth_provider
     }
 
-    fn get_filtered_courses(&self, options: &ScrapeOptions) -> Vec<&Course> {
-        let mut courses = self.courses.iter().collect();
+    /// The configured courses, or only the one with `course_id` if given.
+    fn configured_courses(&self, course_id: Option<u32>) -> Result<Vec<Course>> {
+        let courses = self.get_config()?.courses()?;
 
-        if let Some(course_id) = &options.course_id {
-            courses = self
-                .courses
-                .iter()
-                .filter(|&course| course.id.to_string().eq(course_id))
-                .collect();
+        match course_id {
+            None => Ok(courses),
+            Some(id) => {
+                let course = courses
+                    .into_iter()
+                    .find(|course| course.id == id)
+                    .with_context(|| format!("Course with ID {} is not configured", id))?;
+                Ok(vec![course])
+            }
         }
-
-        courses
     }
 
-    pub async fn sync(&mut self, options: &ScrapeOptions) -> Result<()> {
+    async fn sync_courses(&mut self, courses: &[Course], options: &ScrapeOptions) -> Result<()> {
         let client = self.get_client().await?;
 
-        let courses = scrape_courses(&client, self.get_filtered_courses(options), options).await;
-        for (course, root) in courses {
-            course
-                .sync(self.base_path.clone(), &client, root, options)
-                .await;
+        let scraped = scrape_courses(&client, courses.iter().collect(), options).await;
+        for (course, root) in scraped {
+            course.sync(&client, root, options).await?;
         }
 
         Ok(())
     }
 
-    pub fn local_tree(&self) -> Result<TreeConnectorNode<LocalTreeNode>> {
+    pub async fn sync(&mut self, course_id: Option<u32>, options: &ScrapeOptions) -> Result<()> {
+        let courses = self.configured_courses(course_id)?;
+        self.sync_courses(&courses, options).await
+    }
+
+    /// Downloads a single course into `path`, optionally adding it to the config.
+    pub async fn download(
+        &mut self,
+        id: u32,
+        path: &Path,
+        name: Option<String>,
+        save: bool,
+        options: &ScrapeOptions,
+    ) -> Result<()> {
+        let path = absolute_path(path)?;
+        let name = name.unwrap_or_else(|| id.to_string());
+
+        // check the config before downloading, so a failing save does not come as a surprise
+        let config = if save {
+            let mut config = self.get_config_or_default()?;
+            config.add_course(CourseConfig {
+                name: name.clone(),
+                id,
+                path: path.clone(),
+            })?;
+            Some(config)
+        } else {
+            None
+        };
+
+        let course = Course::new(name, id, path);
+        self.sync_courses(std::slice::from_ref(&course), options)
+            .await?;
+
+        if let Some(config) = config {
+            config.save()?;
+            println!(
+                "Added course {} to {}",
+                course.id,
+                self.config_file.display()
+            );
+        }
+
+        Ok(())
+    }
+
+    pub fn local_tree(&self, course_id: Option<u32>) -> Result<TreeConnectorNode<LocalTreeNode>> {
         Ok(connect_trees(
-            self.courses
+            self.configured_courses(course_id)?
                 .iter()
-                .map(|course| course.tree_local(self.base_path.clone()))
+                .map(|course| course.tree_local())
                 .collect(),
             String::from("local"),
         ))
@@ -131,12 +166,14 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
 
     pub async fn remote_tree(
         &mut self,
+        course_id: Option<u32>,
         options: &ScrapeOptions,
     ) -> Result<TreeConnectorNode<ScrapeObject>> {
+        let courses = self.configured_courses(course_id)?;
         let client = self.get_client().await?;
 
         Ok(connect_trees(
-            scrape_courses(&client, self.get_filtered_courses(options), options)
+            scrape_courses(&client, courses.iter().collect(), options)
                 .await
                 .into_iter()
                 .map(|(_, root)| root)

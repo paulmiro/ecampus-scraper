@@ -5,19 +5,23 @@ use reqwest::{redirect::Policy, Client};
 
 use crate::auth::{
     provider::{AuthProvider, AuthProviderFactory},
-    shibboleth::{credentials::Credentials, login::login, session_store::load_session},
+    shibboleth::{
+        credentials::Credentials,
+        login::{fresh_login, login},
+        session_store::load_session,
+    },
 };
 
 #[derive(Clone, Debug)]
 pub struct ShibbolethAuthProvider {
-    credentials: Credentials,
+    credentials_file: PathBuf,
     session_file: PathBuf,
 }
 
 #[async_trait::async_trait]
 impl AuthProvider for ShibbolethAuthProvider {
     async fn authenticate(&self, policy: Policy) -> Result<Client> {
-        login(self.credentials.clone(), &self.session_file, policy)
+        login(&self.credentials_file, &self.session_file, policy)
             .await
             .context("Failed to authenticate with Shibboleth")
     }
@@ -26,21 +30,24 @@ impl AuthProvider for ShibbolethAuthProvider {
         load_session(policy, false, &self.session_file)
     }
 
+    async fn login(&self) -> Result<()> {
+        let credentials = Credentials::from_env_or_ask()?;
+        fresh_login(&credentials, &self.session_file)
+            .await
+            .context("Failed to authenticate with Shibboleth")?;
+        credentials.save(&self.credentials_file)
+    }
+
     fn arc_clone(&self) -> Arc<dyn AuthProvider> {
-        Arc::new(Self {
-            credentials: self.credentials.clone(),
-            session_file: self.session_file.clone(),
-        })
+        Arc::new(self.clone())
     }
 }
 
 impl AuthProviderFactory for ShibbolethAuthProvider {
-    fn new(config_dir: PathBuf, session_file: PathBuf) -> Result<Self> {
-        let credentials = Credentials::load(&config_dir.join("credentials.toml"))?;
-
-        Ok(ShibbolethAuthProvider {
-            credentials,
+    fn new(config_dir: PathBuf, session_file: PathBuf) -> Self {
+        ShibbolethAuthProvider {
+            credentials_file: config_dir.join("credentials.toml"),
             session_file,
-        })
+        }
     }
 }

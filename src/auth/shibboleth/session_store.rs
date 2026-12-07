@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use crate::ecampus::base_url;
+use crate::utils::write_private_file;
 
 /// `cookie_header` is a `Cookie` request header value, e.g. "a=1; b=2".
 pub fn session_store(cookie_header: &str, session_file: &PathBuf) -> Result<()> {
@@ -18,7 +19,7 @@ pub fn session_store(cookie_header: &str, session_file: &PathBuf) -> Result<()> 
         .collect();
 
     let text = toml::to_string(&cookies).context("Could not serialize cookies")?;
-    std::fs::write(session_file, text).context("Could not write to session file")?;
+    write_private_file(session_file, &text).context("Could not write to session file")?;
 
     Ok(())
 }

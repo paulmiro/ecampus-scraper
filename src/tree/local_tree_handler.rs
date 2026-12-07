@@ -4,8 +4,11 @@ use crate::tree::local_tree_node::LocalTreeNode;
 use std::fs;
 use std::path::PathBuf;
 
-pub(crate) fn build_tree(course: &Course, base_path: PathBuf) -> LocalTreeNode {
-    build_tree_recursive(base_path.join(&course.name))
+pub(crate) fn build_tree(course: &Course) -> LocalTreeNode {
+    let mut root = build_tree_recursive(course.path.clone());
+    // the course directory can be named anything, show the course name instead
+    root.name = course.name.clone();
+    root
 }
 
 fn build_tree_recursive(current_path: PathBuf) -> LocalTreeNode {

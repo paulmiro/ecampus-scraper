@@ -1,12 +1,10 @@
-use anyhow::{Context, Result};
-use clap::error::ErrorKind;
-use clap::{Parser, Subcommand, ValueEnum};
+use anyhow::Result;
+use clap::{Args, Parser, Subcommand, ValueEnum};
 use colored::{Color, Colorize};
-use inquire::Text;
 use std::path::PathBuf;
 
 use crate::auth::provider::{AuthProvider, AuthProviderFactory};
-use crate::config::CourseConfig;
+use crate::config::{absolute_path, CourseConfig};
 use crate::ecampus::Ecampus;
 use crate::scraper::scrape_options::ScrapeOptions;
 use crate::tree::printable::Printable;
@@ -16,11 +14,11 @@ use crate::tree::printable::Printable;
 #[command(author, version, about)]
 pub struct Cli {
     /// Path to config.toml (credentials.toml and session.toml are stored next to it)
-    #[arg(long, value_name = "FILE")]
+    #[arg(long, value_name = "FILE", global = true)]
     pub config: Option<PathBuf>,
 
     #[command(subcommand)]
-    pub command: Option<Commands>,
+    pub command: Commands,
 }
 
 #[derive(Copy, Clone, Debug, ValueEnum)]
@@ -29,44 +27,68 @@ pub enum TreeSource {
     Local,
 }
 
+#[derive(Args, Debug)]
+pub struct ScrapeArgs {
+    /// Enable verbose logging
+    #[arg(short, long)]
+    verbose: bool,
+
+    /// Include videos
+    #[arg(long)]
+    videos: bool,
+}
+
 #[derive(Subcommand, Debug)]
 pub enum Commands {
-    /// Fetch a course tree
+    /// Log in and store the session and credentials in the config directory
+    ///
+    /// The Uni-ID and password are taken from ECAMPUS_USERNAME and
+    /// ECAMPUS_PASSWORD if both are set, and asked for otherwise.
+    Login,
+
+    /// Download a course once, without it being configured
+    Download {
+        /// ID of the course or folder (the number in its URL)
+        id: u32,
+
+        /// Directory to download the course's contents into
+        path: PathBuf,
+
+        /// Also add the course to the config, so that `sync` includes it
+        #[arg(long)]
+        save: bool,
+
+        /// Name of the course in the config (defaults to its ID)
+        #[arg(long, requires = "save")]
+        name: Option<String>,
+
+        #[command(flatten)]
+        scrape: ScrapeArgs,
+    },
+
+    /// Print the tree of the configured courses
     Tree {
         /// Source to scrape from
         #[arg(value_enum)]
         source: TreeSource,
 
-        /// Identifier course if only one course should be scraped (e.g. 12345678)
+        /// Only show the configured course with this ID
         #[arg(long)]
-        course: Option<String>,
+        course: Option<u32>,
 
-        /// Enable verbose logging
-        #[arg(short, long)]
-        verbose: bool,
-
-        /// Include videos
-        #[arg(long)]
-        videos: bool,
+        #[command(flatten)]
+        scrape: ScrapeArgs,
     },
 
-    /// Sync courses to local storage
+    /// Download new files of the configured courses
     Sync {
-        /// Identifier course if only one course should be synced (e.g. 12345678)
+        /// Only sync the configured course with this ID
         #[arg(long)]
-        course: Option<String>,
+        course: Option<u32>,
 
-        /// Enable verbose logging
-        #[arg(short, long)]
-        verbose: bool,
-
-        /// Include videos
-        #[arg(long)]
-        videos: bool,
+        #[command(flatten)]
+        scrape: ScrapeArgs,
     },
-
-    /// Start interactive command line interface
-    Cli,
 
     /// Show or edit configuration
     Config {
@@ -95,19 +117,25 @@ pub enum ConfigCoursesCommands {
     /// List all courses
     Ls,
 
+    /// Add a course
     Add {
-        /// Course name
+        /// Course name, only used for display
         name: String,
 
         /// Course ID
         id: u32,
+
+        /// Directory to download the course's contents into
+        path: PathBuf,
     },
 
+    /// Remove a course
     Remove {
         /// Course ID
         id: u32,
     },
 
+    /// Rename a course
     Rename {
         /// Course ID
         id: u32,
@@ -116,6 +144,7 @@ pub enum ConfigCoursesCommands {
         name: String,
     },
 
+    /// Change the ID of a course
     UpdateId {
         /// Old course ID
         old_id: u32,
@@ -123,224 +152,150 @@ pub enum ConfigCoursesCommands {
         /// New course ID
         new_id: u32,
     },
-}
 
-#[derive(Debug)]
-enum InteractiveCommand {
-    Exit,
-    ClapCommand(Commands),
+    /// Change the download directory of a course
+    SetPath {
+        /// Course ID
+        id: u32,
+
+        /// New directory
+        path: PathBuf,
+    },
 }
 
 impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderType> {
-    fn process_clap_error(e: clap::Error) -> String {
-        // Post-process unknown command errors
-        let mut msg = e.to_string();
-        msg = msg.replace("ecampus-scraper ", "");
-        msg = msg.replace("'--help'", "help");
-        msg = msg.replace("subcommand", "command");
-
-        msg
-    }
-
-    fn parse_interactive_command(input: &str) -> anyhow::Result<InteractiveCommand> {
-        let input = input.trim();
-
-        // interactive-only commands
-        match input {
-            "exit" | "quit" => return Ok(InteractiveCommand::Exit),
-            "" => anyhow::bail!(
-                "error:: empty command\n\nUsage: [COMMAND]\n\nFor more information, try help."
-            ),
-            _ => {}
-        }
-
-        // clap-based commands
-        let argv = std::iter::once("ecampus-scraper")
-            .chain(input.split_whitespace())
-            .collect::<Vec<_>>();
-
-        let cli = Cli::try_parse_from(argv).map_err(|e| {
-            match e.kind() {
-                ErrorKind::DisplayHelp | ErrorKind::DisplayVersion => {
-                    // Just return the help text as output, no "Error parsing command"
-                    anyhow::anyhow!("{}", Self::process_clap_error(e))
-                }
-                _ => {
-                    anyhow::anyhow!("{}", Self::process_clap_error(e))
-                }
-            }
-        })?;
-
-        match cli.command {
-            Some(Commands::Cli) => {
-                anyhow::bail!("`cli` is not allowed inside interactive mode")
-            }
-            Some(cmd) => Ok(InteractiveCommand::ClapCommand(cmd)),
-            None => anyhow::bail!("No command provided"),
+    fn scrape_options(&self, args: &ScrapeArgs) -> ScrapeOptions {
+        ScrapeOptions {
+            videos: args.videos,
+            verbose: args.verbose,
+            auth: self.get_auth_provider().arc_clone(),
         }
     }
 
-    pub async fn run(&mut self) -> Result<()> {
-        loop {
-            let input = Text::new("")
-                // .with_autocomplete(ClapAutocomplete::new())
-                .prompt()
-                .context("Failed to read input")?;
-
-            let command = match Self::parse_interactive_command(&input) {
-                Ok(cmd) => cmd,
-                Err(e) => {
-                    println!("{}", e);
-                    continue;
-                }
-            };
-
-            match command {
-                InteractiveCommand::Exit => break,
-                InteractiveCommand::ClapCommand(cmd) => {
-                    self.execute_command(&cmd).await?;
-                }
-            }
-        }
-
-        Ok(())
-    }
-
-    async fn execute_command(&mut self, command: &Commands) -> Result<()> {
-        let auth_provider: &AuthProviderType = self.get_auth_provider();
-
+    pub async fn run(&mut self, command: Commands) -> Result<()> {
         match command {
+            Commands::Login => {
+                self.get_auth_provider().login().await?;
+            }
+            Commands::Download {
+                id,
+                path,
+                save,
+                name,
+                scrape,
+            } => {
+                let options = self.scrape_options(&scrape);
+                self.download(id, &path, name, save, &options).await?;
+            }
             Commands::Tree {
                 source,
                 course,
-                verbose,
-                videos,
-            } => {
-                let scrape_options = ScrapeOptions {
-                    videos: *videos,
-                    course_id: course.clone(),
-                    verbose: *verbose,
-                    auth: (*auth_provider).arc_clone(),
-                };
-
-                match source {
-                    TreeSource::Ecampus => {
-                        self.remote_tree(&scrape_options).await?.print();
-                    }
-                    TreeSource::Local => {
-                        self.local_tree()?.print();
-                    }
+                scrape,
+            } => match source {
+                TreeSource::Ecampus => {
+                    let options = self.scrape_options(&scrape);
+                    self.remote_tree(course, &options).await?.print();
                 }
-            }
-            Commands::Sync {
-                course,
-                verbose,
-                videos,
-            } => {
-                let scrape_options = ScrapeOptions {
-                    videos: *videos,
-                    course_id: course.clone(),
-                    verbose: *verbose,
-                    auth: (*auth_provider).arc_clone(),
-                };
-
-                self.sync(&scrape_options).await?;
-            }
-            Commands::Config { command } => match command {
-                ConfigCommands::Path => {
-                    println!("Configuration file path: {}", self.config_file.display());
+                TreeSource::Local => {
+                    self.local_tree(course)?.print();
                 }
-                ConfigCommands::Show => {
-                    let config = self.get_config()?;
-                    println!("Current configuration:\n{}", config);
-                }
-                ConfigCommands::Course { command } => match command {
-                    ConfigCoursesCommands::Ls => {
-                        println!("Configured courses:");
-                        for course in &self.courses {
-                            println!(
-                                "{} - {}",
-                                course.name.color(Color::Green),
-                                course.id.to_string().color(Color::Blue)
-                            );
-                        }
-                    }
-                    ConfigCoursesCommands::Add { name, id } => {
-                        let mut config = self.get_config()?;
-
-                        let course = CourseConfig {
-                            name: name.clone(),
-                            id: *id,
-                        };
-                        config.add_course(course)?;
-
-                        config.save()?;
-                        println!(
-                            "Added course: {} ({})",
-                            name.color(Color::Green),
-                            id.to_string().color(Color::Blue)
-                        );
-                    }
-                    ConfigCoursesCommands::Remove { id } => {
-                        let mut config = self.get_config()?;
-
-                        config.remove_course(id)?;
-
-                        config.save()?;
-                        println!(
-                            "Removed course with ID: {}",
-                            id.to_string().color(Color::Blue)
-                        );
-                    }
-                    ConfigCoursesCommands::Rename { id, name } => {
-                        let mut config = self.get_config()?;
-
-                        let course = config.get_course(id)?;
-
-                        course.name = name.clone();
-
-                        config.save()?;
-                        println!(
-                            "Renamed course ID {} to {}",
-                            id.to_string().color(Color::Blue),
-                            name.color(Color::Green)
-                        );
-                    }
-                    ConfigCoursesCommands::UpdateId { old_id, new_id } => {
-                        let mut config = self.get_config()?;
-
-                        let course = config.get_course(old_id)?;
-
-                        course.id = *new_id;
-
-                        config.save()?;
-                        println!(
-                            "Updated course ID from {} to {}",
-                            old_id.to_string().color(Color::Blue),
-                            new_id.to_string().color(Color::Blue)
-                        );
-                    }
-                },
             },
-            _ => {
-                println!("Unsupported command in non-interactive mode.");
+            Commands::Sync { course, scrape } => {
+                let options = self.scrape_options(&scrape);
+                self.sync(course, &options).await?;
             }
+            Commands::Config { command } => self.run_config(command)?,
         }
 
         Ok(())
     }
 
-    pub async fn handle_cli(&mut self, cli: Cli) -> Result<()> {
-        match &cli.command {
-            Some(Commands::Cli) => {
-                self.execute_command(&Commands::Cli).await?;
+    fn run_config(&self, command: ConfigCommands) -> Result<()> {
+        match command {
+            ConfigCommands::Path => {
+                println!("Configuration file path: {}", self.config_file.display());
             }
-            None => {
-                self.run().await?;
+            ConfigCommands::Show => {
+                let config = self.get_config()?;
+                println!("Current configuration:\n{}", config);
             }
-            Some(command) => {
-                self.execute_command(command).await?;
-            }
+            ConfigCommands::Course { command } => match command {
+                ConfigCoursesCommands::Ls => {
+                    println!("Configured courses:");
+                    for course in self.get_config()?.courses {
+                        println!(
+                            "{} - {} - {}",
+                            course.name.color(Color::Green),
+                            course.id.to_string().color(Color::Blue),
+                            course.path.display()
+                        );
+                    }
+                }
+                ConfigCoursesCommands::Add { name, id, path } => {
+                    let mut config = self.get_config_or_default()?;
+
+                    config.add_course(CourseConfig {
+                        name: name.clone(),
+                        id,
+                        path: absolute_path(&path)?,
+                    })?;
+
+                    config.save()?;
+                    println!(
+                        "Added course: {} ({})",
+                        name.color(Color::Green),
+                        id.to_string().color(Color::Blue)
+                    );
+                }
+                ConfigCoursesCommands::Remove { id } => {
+                    let mut config = self.get_config()?;
+
+                    config.remove_course(&id)?;
+
+                    config.save()?;
+                    println!(
+                        "Removed course with ID: {}",
+                        id.to_string().color(Color::Blue)
+                    );
+                }
+                ConfigCoursesCommands::Rename { id, name } => {
+                    let mut config = self.get_config()?;
+
+                    config.get_course(&id)?.name = name.clone();
+
+                    config.save()?;
+                    println!(
+                        "Renamed course ID {} to {}",
+                        id.to_string().color(Color::Blue),
+                        name.color(Color::Green)
+                    );
+                }
+                ConfigCoursesCommands::UpdateId { old_id, new_id } => {
+                    let mut config = self.get_config()?;
+
+                    config.get_course(&old_id)?.id = new_id;
+
+                    config.save()?;
+                    println!(
+                        "Updated course ID from {} to {}",
+                        old_id.to_string().color(Color::Blue),
+                        new_id.to_string().color(Color::Blue)
+                    );
+                }
+                ConfigCoursesCommands::SetPath { id, path } => {
+                    let mut config = self.get_config()?;
+                    let path = absolute_path(&path)?;
+
+                    config.get_course(&id)?.path = path.clone();
+
+                    config.save()?;
+                    println!(
+                        "Course ID {} now downloads to {}",
+                        id.to_string().color(Color::Blue),
+                        path.display()
+                    );
+                }
+            },
         }
 
         Ok(())

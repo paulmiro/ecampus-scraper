@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use colored::{Color, Colorize};
-use directories::ProjectDirs;
+use directories::{BaseDirs, ProjectDirs};
 use serde::{Deserialize, Serialize};
 use std::{
     fmt,
@@ -11,7 +11,7 @@ use crate::course::Course;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
-    pub path: PathBuf,
+    #[serde(default)]
     pub courses: Vec<CourseConfig>,
 
     #[serde(skip)]
@@ -29,6 +29,18 @@ impl Config {
         Ok(config)
     }
 
+    /// Like [`Config::load`], but an empty config if the file does not exist yet.
+    pub fn load_or_default(file_path: &Path) -> Result<Config> {
+        if file_path.exists() {
+            return Self::load(file_path);
+        }
+
+        Ok(Config {
+            courses: Vec::new(),
+            file: file_path.to_path_buf(),
+        })
+    }
+
     pub fn save(&self) -> Result<()> {
         let text = toml::to_string_pretty(&self).context("Failed to serialize config")?;
         std::fs::write(&self.file, text)
@@ -37,15 +49,22 @@ impl Config {
         Ok(())
     }
 
+    pub fn courses(&self) -> Result<Vec<Course>> {
+        self.courses
+            .iter()
+            .map(|course| course.clone().into_course())
+            .collect()
+    }
+
     pub fn add_course(&mut self, course: CourseConfig) -> Result<()> {
         if self.courses.iter().any(|c| c.id == course.id) {
-            println!(
+            anyhow::bail!(
                 "Course with ID {} already exists.",
                 course.id.to_string().color(Color::Blue)
             );
-            return Ok(());
         }
 
+        course.clone().into_course()?;
         self.courses.push(course);
         Ok(())
     }
@@ -70,11 +89,16 @@ impl Config {
 
 impl fmt::Display for Config {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(f, "Path: {}", self.path.display())?;
         writeln!(f, "Courses:")?;
 
         for course in &self.courses {
-            writeln!(f, "  - {} ({})", course.name, course.id)?;
+            writeln!(
+                f,
+                "  - {} ({}) -> {}",
+                course.name,
+                course.id,
+                course.path.display()
+            )?;
         }
 
         Ok(())
@@ -83,14 +107,47 @@ impl fmt::Display for Config {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CourseConfig {
+    /// Only used for display
     pub name: String,
     pub id: u32,
+    /// Directory the course is downloaded into; absolute or starting with `~/`
+    pub path: PathBuf,
 }
 
 impl CourseConfig {
-    pub fn into_course(self) -> Course {
-        Course::new(self.name, self.id)
+    pub fn into_course(self) -> Result<Course> {
+        let path = expand_path(&self.path)
+            .with_context(|| format!("Invalid path for course {} ({})", self.name, self.id))?;
+
+        Ok(Course::new(self.name, self.id, path))
     }
+}
+
+/// Expands a leading `~` and rejects relative paths, so a config file means
+/// the same thing regardless of the directory the program is run from.
+fn expand_path(path: &Path) -> Result<PathBuf> {
+    if let Ok(rest) = path.strip_prefix("~") {
+        let home = BaseDirs::new().context("Could not determine home directory")?;
+        return Ok(home.home_dir().join(rest));
+    }
+
+    if !path.is_absolute() {
+        anyhow::bail!(
+            "{} is not an absolute path (or one starting with ~/)",
+            path.display()
+        );
+    }
+
+    Ok(path.to_path_buf())
+}
+
+/// Turns a path given on the command line into an absolute one.
+pub fn absolute_path(path: &Path) -> Result<PathBuf> {
+    if path.starts_with("~") {
+        return expand_path(path);
+    }
+
+    std::path::absolute(path).with_context(|| format!("Invalid path {}", path.display()))
 }
 
 pub fn get_config_dir() -> Result<PathBuf> {

@@ -83,16 +83,22 @@
               settings = lib.mkOption {
                 type = lib.types.submodule {
                   options = {
-                    path = lib.mkOption {
-                      type = lib.types.str;
-                      description = "Path to download directory";
-                    };
                     courses = lib.mkOption {
                       type = lib.types.listOf (
                         lib.types.submodule {
                           options = {
-                            name = lib.mkOption { type = lib.types.str; };
-                            id = lib.mkOption { type = lib.types.ints.unsigned; };
+                            name = lib.mkOption {
+                              type = lib.types.str;
+                              description = "Name of the course, only used for display";
+                            };
+                            id = lib.mkOption {
+                              type = lib.types.ints.unsigned;
+                              description = "ID of the course or folder (the number in its URL)";
+                            };
+                            path = lib.mkOption {
+                              type = lib.types.str;
+                              description = "Directory to download the course's contents into; absolute or starting with ~/";
+                            };
                           };
                         }
                       );

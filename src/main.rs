@@ -19,7 +19,7 @@ async fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     let mut ecampus = Ecampus::<ShibbolethAuthProvider>::new(cli.config.clone())?;
 
-    ecampus.handle_cli(cli).await?;
+    ecampus.run(cli.command).await?;
 
     Ok(())
 }

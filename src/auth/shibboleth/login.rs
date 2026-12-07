@@ -1,8 +1,8 @@
-use anyhow::{Context, Ok, Result};
+use anyhow::{Context, Result};
 use reqwest::cookie::{CookieStore, Jar};
 use reqwest::redirect::Policy;
 use reqwest::{Client, Url};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::auth::shibboleth::credentials::Credentials;
@@ -118,17 +118,22 @@ impl Form {
     }
 }
 
+/// Logs in, reusing the stored session if it is still valid. Credentials are
+/// only read (or asked for) when a new login is needed.
 pub async fn login(
-    credentials: Credentials,
+    credentials_file: &Path,
     session_file: &PathBuf,
     policy: Policy,
 ) -> Result<Client> {
     if session_available(session_file) {
         println!("Session available, loading...");
 
-        let possible_client = load_session(Policy::none(), false, session_file)?;
+        let valid = match load_session(Policy::none(), false, session_file) {
+            Ok(client) => verify(&client).await.is_ok(),
+            Err(_) => false,
+        };
 
-        if verify(&possible_client).await.is_ok() {
+        if valid {
             println!("Session loaded successfully!");
 
             return load_session(policy, true, session_file);
@@ -137,6 +142,14 @@ pub async fn login(
         }
     }
 
+    let credentials = Credentials::load(credentials_file)?;
+    fresh_login(&credentials, session_file).await?;
+
+    load_session(policy, true, session_file)
+}
+
+/// Logs in with `credentials` and stores the new session in `session_file`.
+pub async fn fresh_login(credentials: &Credentials, session_file: &PathBuf) -> Result<()> {
     let jar = Arc::new(Jar::default());
     let client = Client::builder()
         .cookie_provider(jar.clone())
@@ -217,5 +230,5 @@ pub async fn login(
     pb.inc(1);
     pb.finish_with_message("Login successful ✔");
 
-    load_session(policy, true, session_file)
+    Ok(())
 }
