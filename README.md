@@ -31,7 +31,7 @@ cargo run -r -- [COMMAND]
 ## Usage
 
 ```
-Usage: ecampus [OPTIONS] [COMMAND]
+Usage: ecampus-scraper [OPTIONS] [COMMAND]
 
 Commands:
   tree    Fetch a course tree
@@ -48,7 +48,7 @@ Options:
 
 ## Configuration
 
-The configuration is stored in a JSON file located at `~/.config/ecampus/config.json`. You can edit this file directly or use the CLI to manage your courses and settings.
+The configuration is stored in a JSON file located at `~/.config/ecampus-scraper/config.json`. You can edit this file directly or use the CLI to manage your courses and settings.
 
 ```jsonc
 {
@@ -68,7 +68,7 @@ This repository provides a nix Flake. You can use it either as a standard packag
 
 ### 1. Using the Home Manager Module (Recommended)
 
-This is the cleanest way to use ecampus-scraper. It handles both the package installation and the creation of `~/.config/ecampus/config.json`.
+This is the cleanest way to use ecampus-scraper. It handles both the package installation and the creation of `~/.config/ecampus-scraper/config.json`.
 
 In your `flake.nix`:
 
@@ -93,7 +93,7 @@ In your `flake.nix`:
       modules = [
         ecampus-scraper.homeManagerModules.default
         {
-          programs.ecampus = {
+          programs.ecampus-scraper = {
             enable = true;
             settings = {
               path = "/home/user/Documents/University";

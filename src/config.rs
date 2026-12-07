@@ -95,7 +95,7 @@ impl CourseConfig {
 pub fn get_config_dir() -> Result<PathBuf> {
     let qualifier = "";
     let organization = "";
-    let application = "ecampus";
+    let application = "ecampus-scraper";
 
     // Get the config directory
     let proj_dirs = ProjectDirs::from(qualifier, organization, application)

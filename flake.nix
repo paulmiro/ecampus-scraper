@@ -42,7 +42,7 @@
             };
 
             packages.default = pkgs.rustPlatform.buildRustPackage {
-              pname = "ecampus";
+              pname = "ecampus-scraper";
               version = (pkgs.lib.importTOML ./Cargo.toml).package.version;
               src = ./.;
 
@@ -56,7 +56,7 @@
                 description = "eCampus Scraper Tool";
                 homepage = "https://github.com/paulmiro/ecampus-scraper";
                 license = pkgs.lib.licenses.mit;
-                mainProgram = "ecampus";
+                mainProgram = "ecampus-scraper";
               };
             };
 
@@ -74,10 +74,10 @@
             ...
           }:
           let
-            cfg = config.programs.ecampus;
+            cfg = config.programs.ecampus-scraper;
           in
           {
-            options.programs.ecampus = {
+            options.programs.ecampus-scraper = {
               enable = lib.mkEnableOption "eCampus Scraper Tool";
 
               settings = lib.mkOption {
@@ -108,7 +108,7 @@
             config = lib.mkIf cfg.enable {
               home.packages = [ self.packages.${pkgs.stdenv.hostPlatform.system}.default ];
 
-              xdg.configFile."ecampus/config.json".text = builtins.toJSON cfg.settings;
+              xdg.configFile."ecampus-scraper/config.json".text = builtins.toJSON cfg.settings;
             };
           };
       }

@@ -12,7 +12,7 @@ use crate::scraper::scrape_options::ScrapeOptions;
 use crate::tree::printable::Printable;
 
 #[derive(Parser)]
-#[command(name = "ecampus")]
+#[command(name = "ecampus-scraper")]
 #[command(author, version, about)]
 pub struct Cli {
     /// Path to config.json (credentials.json and session.json are stored next to it)
@@ -135,7 +135,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
     fn process_clap_error(e: clap::Error) -> String {
         // Post-process unknown command errors
         let mut msg = e.to_string();
-        msg = msg.replace("ecampus ", "");
+        msg = msg.replace("ecampus-scraper ", "");
         msg = msg.replace("'--help'", "help");
         msg = msg.replace("subcommand", "command");
 
@@ -155,7 +155,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
         }
 
         // clap-based commands
-        let argv = std::iter::once("ecampus")
+        let argv = std::iter::once("ecampus-scraper")
             .chain(input.split_whitespace())
             .collect::<Vec<_>>();
 

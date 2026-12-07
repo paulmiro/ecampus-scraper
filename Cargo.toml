@@ -1,5 +1,5 @@
 [package]
-name = "ecampus"
+name = "ecampus-scraper"
 description = "A command-line tool to scrape course material from eCampus, the ILIAS instance of the University of Bonn."
 version = "2.3.0"
 authors = ["Felix Schmitt"]
