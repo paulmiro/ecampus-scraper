@@ -50,7 +50,14 @@ impl Scrapeable for IliasLinkLibrary {
                 let child_url = child_element.value().attr("href").map(|s| s.to_string())?;
                 let child_name = sanitize_name(child_element.inner_html());
 
-                build_scrapeable(idx, result.id.into(), child_url, child_name, scrape_options)
+                build_scrapeable(
+                    idx,
+                    result.id.into(),
+                    child_url,
+                    child_name,
+                    None,
+                    scrape_options,
+                )
             })
             .collect();
 

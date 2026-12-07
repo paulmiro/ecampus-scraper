@@ -14,12 +14,14 @@ use crate::scraper::scrapeables::submissions::IliasSubmissions;
 use crate::scraper::scrapeables::video::IliasVideo;
 
 impl ScrapeType {
+    /// `revision` is only kept for types that are not scraped further, like files.
     pub fn get_scrapable(
         &self,
         order_index: usize,
         parent: Option<Uuid>,
         url: Url,
         name: String,
+        revision: Option<String>,
     ) -> Box<dyn Scrapeable> {
         match self {
             ScrapeType::Folder => Box::new(IliasFolder {
@@ -40,6 +42,7 @@ impl ScrapeType {
                 item_type: ScrapeType::ForumThread,
                 url,
                 name,
+                revision,
             }),
             ScrapeType::MediaLibrary => Box::new(IliasMediaLibrary {
                 order_index,
@@ -77,6 +80,7 @@ impl ScrapeType {
                 item_type: ScrapeType::File,
                 url,
                 name,
+                revision,
             }),
             ScrapeType::Video => Box::new(IliasVideo {
                 order_index,
@@ -90,6 +94,7 @@ impl ScrapeType {
                 item_type: ScrapeType::Calender,
                 url,
                 name,
+                revision,
             }),
             ScrapeType::Description => Box::new(TransientScrapeable {
                 order_index,
@@ -97,6 +102,7 @@ impl ScrapeType {
                 item_type: ScrapeType::Description,
                 url,
                 name,
+                revision,
             }),
             ScrapeType::Ignore => Box::new(TransientScrapeable {
                 order_index,
@@ -104,6 +110,7 @@ impl ScrapeType {
                 item_type: ScrapeType::Ignore,
                 url,
                 name,
+                revision,
             }),
         }
     }

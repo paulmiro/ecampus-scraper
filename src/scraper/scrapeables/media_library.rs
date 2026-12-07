@@ -82,7 +82,7 @@ impl Scrapeable for IliasMediaLibrary {
                     sanitize_name(title_name).trim(),
                     sanitize_name(date.trim().to_owned()).trim()
                 );
-                build_scrapeable(idx, result.id.into(), url, title, scrape_options)
+                build_scrapeable(idx, result.id.into(), url, title, None, scrape_options)
             })
             .collect();
 

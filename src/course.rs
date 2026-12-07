@@ -1,9 +1,11 @@
 use anyhow::{Context, Result};
 use colored::Colorize;
 use reqwest::Client;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+use std::time::{Duration, SystemTime};
 use url::Url;
 
+use crate::cache::{Cache, FileState};
 use crate::ecampus::base_url;
 use crate::scraper::scrapable::Scrapeable;
 use crate::scraper::scrape_object::ScrapeObject;
@@ -85,16 +87,25 @@ impl Course {
         build_tree(self)
     }
 
-    /// Downloads everything in `remote_tree_root` that is not yet in the course's directory.
+    /// Downloads everything in `remote_tree_root` that is not yet in the course's directory,
+    /// and updates what changed. Returns the files that have a newer version on eCampus,
+    /// but were not updated because they may have been changed locally.
     pub(crate) async fn sync(
         &self,
         client: &Client,
         remote_tree_root: ScrapeObject,
         scrape_options: &ScrapeOptions,
-    ) -> Result<()> {
+        sync_options: &SyncOptions,
+    ) -> Result<Vec<PathBuf>> {
+        let started = SystemTime::now();
         let local = self.tree_local();
+        let mut cache = Cache::load(&self.path);
 
-        let result = remote_tree_root.compare_as_remote(&local);
+        let result = if sync_options.redownload {
+            remote_tree_root.clone()
+        } else {
+            remote_tree_root.compare_as_remote(&local)
+        };
 
         result.print();
 
@@ -106,30 +117,47 @@ impl Course {
         std::fs::create_dir_all(&self.path)
             .with_context(|| format!("Could not create directory {}", self.path.display()))?;
 
-        // descriptions and threads change, unlike files, so existing ones are updated as well
-        let mut existing = Vec::new();
-        existing_changeable(&remote_tree_root, &self.path, &mut existing);
-        for (node, dir) in existing {
-            let updated = match node.item_type {
-                ScrapeType::Description => {
-                    save_description(client, &node.url, &dir, &node.name).await
+        let mut not_updated = Vec::new();
+        if !sync_options.redownload {
+            // unlike new things, these are updated in place
+            let mut existing = Vec::new();
+            existing_items(&remote_tree_root, &local, &mut existing);
+            for (node, file) in existing {
+                let Some(dir) = file.parent() else {
+                    continue;
+                };
+                let updated = match node.item_type {
+                    ScrapeType::Description => {
+                        save_description(client, &node.url, dir, &node.name).await
+                    }
+                    ScrapeType::ForumThread => {
+                        update_thread(client, &node.url, node.revision.as_deref(), dir, &node.name)
+                            .await
+                    }
+                    ScrapeType::File => {
+                        let Some(revision) = node.revision.as_deref() else {
+                            continue;
+                        };
+                        match cache.state(&self.path, &file, revision) {
+                            FileState::UpToDate => {}
+                            FileState::OutdatedAndChanged if !sync_options.force => {
+                                not_updated.push(file.clone());
+                            }
+                            FileState::Outdated | FileState::OutdatedAndChanged => {
+                                println!(">> Newer version on eCampus: {:?}", file);
+                                node.download_tree(client, dir.to_path_buf(), scrape_options)
+                                    .await;
+                            }
+                        }
+                        Ok(false)
+                    }
+                    _ => Ok(false),
+                };
+                match updated {
+                    Ok(true) => println!(">> Updated {:?}", file),
+                    Ok(false) => {}
+                    Err(e) => eprintln!("Could not update {:?}: {:?}", file, e),
                 }
-                ScrapeType::ForumThread => {
-                    update_thread(
-                        client,
-                        &node.url,
-                        node.revision.as_deref(),
-                        &dir,
-                        &node.name,
-                    )
-                    .await
-                }
-                _ => Ok(false),
-            };
-            match updated {
-                Ok(true) => println!(">> Updated {:?}", dir.join(&node.name)),
-                Ok(false) => {}
-                Err(e) => eprintln!("Could not update {:?}: {:?}", dir.join(&node.name), e),
             }
         }
 
@@ -140,26 +168,61 @@ impl Course {
                 .await;
         }
 
-        Ok(())
+        // remember the files downloaded just now, for noticing when they change
+        let mut files = Vec::new();
+        existing_items(&remote_tree_root, &self.tree_local(), &mut files);
+        let recent = started
+            .checked_sub(Duration::from_secs(2))
+            .unwrap_or(started);
+        for (node, file) in files {
+            let downloaded = std::fs::metadata(&file)
+                .and_then(|metadata| metadata.modified())
+                .is_ok_and(|modified| modified >= recent);
+            if node.item_type == ScrapeType::File && downloaded {
+                cache.record(&self.path, &file, node.revision.clone());
+            }
+        }
+        if let Err(e) = cache.save(&self.path) {
+            eprintln!("{:?}", e);
+        }
+
+        Ok(not_updated)
     }
 }
 
-/// The descriptions and threads below `node` that were downloaded before, with their directories.
-fn existing_changeable<'a>(
-    node: &'a ScrapeObject,
-    dir: &Path,
+/// How to treat things that were downloaded before.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct SyncOptions {
+    /// Overwrite outdated files even if they may have been changed locally
+    pub(crate) force: bool,
+    /// Download everything again
+    pub(crate) redownload: bool,
+}
+
+/// The files, descriptions and threads below `remote` that exist in `local`, with their paths.
+fn existing_items<'a>(
+    remote: &'a ScrapeObject,
+    local: &LocalTreeNode,
     out: &mut Vec<(&'a ScrapeObject, PathBuf)>,
 ) {
-    for child in &node.children {
-        if matches!(
-            child.item_type,
-            ScrapeType::Description | ScrapeType::ForumThread
-        ) {
-            if dir.join(&child.name).exists() {
-                out.push((child, dir.to_path_buf()));
-            }
-        } else if child.is_container() {
-            existing_changeable(child, &dir.join(&child.name), out);
+    for child in &remote.children {
+        let Some(local_child) = local
+            .children
+            .iter()
+            .find(|local_child| local_child.matches_name(&child.name))
+        else {
+            continue;
+        };
+
+        if child.is_container() && local_child.is_folder {
+            existing_items(child, local_child, out);
+        } else if !local_child.is_folder
+            && matches!(
+                child.item_type,
+                ScrapeType::Description | ScrapeType::ForumThread | ScrapeType::File
+            )
+        {
+            out.push((child, local_child.path.clone()));
         }
     }
 }

@@ -4,6 +4,8 @@ use scraper::{ElementRef, Html, Selector};
 pub struct ContainerItem {
     pub href: String,
     pub name: String,
+    /// Texts like `pdf`, `8.87 MB` or `2. Nov 2026, 13:54` shown below a list entry
+    pub properties: Vec<String>,
 }
 
 struct ItemLayout {
@@ -57,6 +59,35 @@ fn target_of(element: &ElementRef) -> Option<String> {
     })
 }
 
+/// The properties of the list entry `element` belongs to.
+fn properties_of(element: &ElementRef) -> Vec<String> {
+    let (Ok(entry), Ok(property)) = (
+        Selector::parse(".il_ContainerListItem"),
+        Selector::parse(".il_ItemProperty"),
+    ) else {
+        return Vec::new();
+    };
+
+    let Some(entry) = element
+        .ancestors()
+        .filter_map(ElementRef::wrap)
+        .find(|ancestor| entry.matches(ancestor))
+    else {
+        return Vec::new();
+    };
+
+    entry
+        .select(&property)
+        .map(|property| {
+            text_of(&property)
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .filter(|text| !text.is_empty())
+        .collect()
+}
+
 fn text_of(element: &ElementRef) -> String {
     element.text().collect::<String>().trim().to_string()
 }
@@ -70,6 +101,7 @@ impl ItemLayout {
         Some(ContainerItem {
             href,
             name: self.resolve_name(container, link.as_ref()),
+            properties: properties_of(container),
         })
     }
 
@@ -155,13 +187,19 @@ mod tests {
     const PAGE: &str = r#"
         <main>
             <ul class="ilContainerItemsContainer">
-                <li class="ilCLI ilObjListRow">
+                <li class="ilCLI ilObjListRow"><div class="il_ContainerListItem">
                     <h3>
                         <a class="il_ContainerItemTitle" href="https://example.org/goto.php/fold/1">
                             Einleitung &amp; Organisatorisches
                         </a>
                     </h3>
-                </li>
+                    <div class="ilListItemSection il_ItemProperties">
+                        <span class="il_ItemProperty">pdf&nbsp;&nbsp;</span>
+                        <span class="il_ItemProperty">
+                            2. Nov 2026, 13:54&nbsp;&nbsp;</span>
+                        <span class="il_ItemProperty"> </span>
+                    </div>
+                </div></li>
             </ul>
 
             <div class="il-card thumbnail">
@@ -226,14 +264,17 @@ mod tests {
                 ContainerItem {
                     href: "https://example.org/goto.php/fold/1".to_string(),
                     name: "Einleitung & Organisatorisches".to_string(),
+                    properties: vec!["pdf".to_string(), "2. Nov 2026, 13:54".to_string()],
                 },
                 ContainerItem {
                     href: "https://example.org/goto.php/fold/2".to_string(),
                     name: "Säule I".to_string(),
+                    properties: vec![],
                 },
                 ContainerItem {
                     href: "https://example.org/goto.php/fold/3".to_string(),
                     name: "Öffnen Säule II".to_string(),
+                    properties: vec![],
                 },
             ]
         );
@@ -264,10 +305,12 @@ mod tests {
                 ContainerItem {
                     href: "https://example.org/ilias.php?cmd=sendfile&ref_id=10".to_string(),
                     name: "Folien.pdf".to_string(),
+                    properties: vec![],
                 },
                 ContainerItem {
                     href: "https://example.org/ilias.php?cmd=forward&ref_id=11".to_string(),
                     name: "Videos Säule I".to_string(),
+                    properties: vec![],
                 },
             ]
         );

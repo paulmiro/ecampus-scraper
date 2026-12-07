@@ -79,7 +79,7 @@ impl Scrapeable for IliasSubmissions {
                     .to_string();
 
                 let child_name = sanitize_name(title);
-                build_scrapeable(idx, result.id.into(), url, child_name, scrape_options)
+                build_scrapeable(idx, result.id.into(), url, child_name, None, scrape_options)
             })
             .collect();
 

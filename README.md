@@ -9,7 +9,7 @@ Forked from [FelixSmtt/iliasScraper](https://github.com/FelixSmtt/iliasScraper),
 - Login via Shibboleth with the Uni Bonn Uni-ID, with the session cached between runs
 - One-off downloads of a course into any directory
 - TOML-based configuration of courses, editable via the CLI
-- Syncing new course materials of all configured courses
+- Syncing new course materials of all configured courses, and updating files that were replaced on eCampus
 - Saving the descriptions of courses and folders as `course.md`, with their images in `.assets/`, and keeping them up to date
 - Saving forum threads as markdown, one file per thread, updated when new posts are added
 
@@ -39,7 +39,7 @@ Commands:
   login     Log in and store the session and credentials in the config directory
   download  Download a course once, without it being configured
   tree      Print the tree of the configured courses
-  sync      Download new files of the configured courses
+  sync      Download new and changed files of the configured courses
   config    Show or edit configuration
   help      Print this message or the help of the given subcommand(s)
 
@@ -61,6 +61,10 @@ path = "~/University/Linear Algebra" # the course's contents are downloaded dire
 ```
 
 Instead of the ID, the URL of the course can be given, e.g. `https://ecampus.uni-bonn.de/ilias.php?baseClass=ilrepositorygui&ref_id=1234567`; this also works for all commands. The `path` of a course must be absolute or start with `~/`. Courses can also be added with `ecampus-scraper config course add <NAME> <ID> <PATH>` or `ecampus-scraper download <ID> <PATH> --save`.
+
+### Updated files
+
+When a file is replaced on eCampus, `sync` downloads its new version, as long as the local copy was not changed since its download. Files that may have been changed locally, including all files downloaded by older versions of ecampus-scraper, are listed at the end of the sync instead: delete them to get the new version, or use `sync --force` to overwrite all of them. `sync --redownload` downloads everything again. To know which files were changed, a `.cache.toml` is kept in the directory of each course.
 
 ### Credentials
 

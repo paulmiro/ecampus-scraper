@@ -27,6 +27,7 @@ inquire = "0.9.5"
 toml = "1.2.3"
 toml_edit = "0.25.21"
 htmd = "0.7.0"
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 
 
 # Runtime panics are not allowed outside of tests: handle the error instead.

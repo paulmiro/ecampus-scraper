@@ -1,3 +1,4 @@
+pub(crate) mod date;
 pub mod sanitize;
 
 use std::io::Write;

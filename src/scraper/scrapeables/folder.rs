@@ -10,6 +10,7 @@ use crate::scraper::scrape_type::ScrapeType;
 use crate::scraper::scrapeables::container_item::extract_container_items;
 use crate::scraper::scrapeables::description::{COURSE_FILE, parse_description};
 use crate::scraper::scrapeables::request::request_page_with_url;
+use crate::utils::date::find_revision_date;
 use crate::utils::sanitize::sanitize_name;
 use crate::utils::selector;
 
@@ -69,11 +70,14 @@ impl Scrapeable for IliasFolder {
             .into_iter()
             .enumerate()
             .filter_map(|(idx, item)| {
+                // the date of the last change of files, to notice when they are replaced
+                let revision = find_revision_date(&item.properties);
                 build_scrapeable(
                     idx.saturating_add(1),
                     result.id.into(),
                     item.href,
                     sanitize_name(item.name),
+                    revision,
                     scrape_options,
                 )
             })
@@ -87,6 +91,7 @@ impl Scrapeable for IliasFolder {
                 item_type: ScrapeType::Description,
                 url: self.url.clone(),
                 name: COURSE_FILE.to_string(),
+                revision: None,
             })),
             Ok(None) => {}
             Err(e) => eprintln!("Could not read the description of {}: {:?}", self.name, e),

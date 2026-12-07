@@ -1,4 +1,5 @@
 use anyhow::{Context, Result};
+use colored::{Color, Colorize};
 use reqwest::Client;
 use reqwest::redirect::Policy;
 use std::fs::create_dir_all;
@@ -6,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use crate::auth::provider::{AuthProvider, AuthProviderFactory};
 use crate::config::{Config, CourseConfig, absolute_path, get_config_dir};
-use crate::course::Course;
+use crate::course::{Course, SyncOptions};
 use crate::scraper::crawler::scrape_courses;
 use crate::scraper::scrape_object::ScrapeObject;
 use crate::scraper::scrape_options::ScrapeOptions;
@@ -97,20 +98,47 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
         }
     }
 
-    async fn sync_courses(&mut self, courses: &[Course], options: &ScrapeOptions) -> Result<()> {
+    async fn sync_courses(
+        &mut self,
+        courses: &[Course],
+        options: &ScrapeOptions,
+        sync_options: &SyncOptions,
+    ) -> Result<()> {
         let client = self.get_client().await?;
 
         let scraped = scrape_courses(&client, courses.iter().collect(), options).await;
+        let mut not_updated = Vec::new();
         for (course, root) in scraped {
-            course.sync(&client, root, options).await?;
+            not_updated.extend(course.sync(&client, root, options, sync_options).await?);
+        }
+
+        if !not_updated.is_empty() {
+            println!(
+                "\n{}",
+                "Warning: these files have a newer version on eCampus, but were not updated \
+                 because they may have been changed locally:"
+                    .color(Color::Yellow)
+            );
+            for file in &not_updated {
+                println!("  {}", file.display());
+            }
+            println!(
+                "Delete a file and sync again to get its new version, \
+                 or use --force to overwrite all of them."
+            );
         }
 
         Ok(())
     }
 
-    pub async fn sync(&mut self, course_id: Option<u32>, options: &ScrapeOptions) -> Result<()> {
+    pub async fn sync(
+        &mut self,
+        course_id: Option<u32>,
+        options: &ScrapeOptions,
+        sync_options: &SyncOptions,
+    ) -> Result<()> {
         let courses = self.configured_courses(course_id)?;
-        self.sync_courses(&courses, options).await
+        self.sync_courses(&courses, options, sync_options).await
     }
 
     /// Downloads a single course into `path`, optionally adding it to the config.
@@ -121,6 +149,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
         name: Option<String>,
         save: bool,
         options: &ScrapeOptions,
+        sync_options: &SyncOptions,
     ) -> Result<()> {
         let path = absolute_path(path)?;
         let mut course = Course::new(id.to_string(), id, path);
@@ -152,7 +181,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
             None
         };
 
-        self.sync_courses(std::slice::from_ref(&course), options)
+        self.sync_courses(std::slice::from_ref(&course), options, sync_options)
             .await?;
 
         if let Some(config) = config {

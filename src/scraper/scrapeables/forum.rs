@@ -72,6 +72,7 @@ impl Scrapeable for IliasForum {
                 item_type: ScrapeType::Description,
                 url: self.url.clone(),
                 name: FORUM_FILE.to_string(),
+                revision: None,
             }));
         }
 
@@ -84,9 +85,10 @@ impl Scrapeable for IliasForum {
             }
             names.push(name.clone());
 
-            children.push(Box::new(IliasThread {
+            children.push(Box::new(TransientScrapeable {
                 parent: result.id.into(),
                 order_index: index.saturating_add(1),
+                item_type: ScrapeType::ForumThread,
                 url: thread.url,
                 name,
                 revision: thread.revision,
@@ -94,37 +96,6 @@ impl Scrapeable for IliasForum {
         }
 
         Ok((result, children))
-    }
-
-    fn get_url(&self) -> Url {
-        self.url.clone()
-    }
-}
-
-struct IliasThread {
-    parent: Option<Uuid>,
-    order_index: usize,
-    url: Url,
-    name: String,
-    revision: Option<String>,
-}
-
-#[async_trait::async_trait]
-impl Scrapeable for IliasThread {
-    async fn scrape(
-        &self,
-        _client: &Client,
-        _scrape_options: &ScrapeOptions,
-    ) -> Result<(ScrapeObject, Vec<Box<dyn Scrapeable + Send + Sync>>), Error> {
-        let mut result = ScrapeObject::new(
-            self.order_index,
-            self.parent,
-            ScrapeType::ForumThread,
-            self.url.clone(),
-            self.name.clone(),
-        );
-        result.revision = self.revision.clone();
-        Ok((result, Vec::new()))
     }
 
     fn get_url(&self) -> Url {

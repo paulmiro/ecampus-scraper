@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use crate::auth::provider::{AuthProvider, AuthProviderFactory};
 use crate::config::{CourseConfig, absolute_path};
-use crate::course::parse_course_id;
+use crate::course::{SyncOptions, parse_course_id};
 use crate::ecampus::Ecampus;
 use crate::scraper::scrape_options::ScrapeOptions;
 use crate::tree::printable::Printable;
@@ -39,6 +39,26 @@ pub struct ScrapeArgs {
     videos: bool,
 }
 
+#[derive(Args, Debug)]
+pub struct SyncArgs {
+    /// Overwrite files that have a newer version on eCampus, even if they were changed locally
+    #[arg(long)]
+    force: bool,
+
+    /// Download everything again, overwriting existing files
+    #[arg(long)]
+    redownload: bool,
+}
+
+impl From<&SyncArgs> for SyncOptions {
+    fn from(args: &SyncArgs) -> SyncOptions {
+        SyncOptions {
+            force: args.force,
+            redownload: args.redownload,
+        }
+    }
+}
+
 #[derive(Subcommand, Debug)]
 pub enum Commands {
     /// Log in and store the session and credentials in the config directory
@@ -66,6 +86,9 @@ pub enum Commands {
 
         #[command(flatten)]
         scrape: ScrapeArgs,
+
+        #[command(flatten)]
+        sync: SyncArgs,
     },
 
     /// Print the tree of the configured courses
@@ -82,7 +105,7 @@ pub enum Commands {
         scrape: ScrapeArgs,
     },
 
-    /// Download new files of the configured courses
+    /// Download new and changed files of the configured courses
     Sync {
         /// Only sync the configured course with this ID or URL
         #[arg(long, value_parser = parse_course_id)]
@@ -90,6 +113,9 @@ pub enum Commands {
 
         #[command(flatten)]
         scrape: ScrapeArgs,
+
+        #[command(flatten)]
+        sync: SyncArgs,
     },
 
     /// Show or edit configuration
@@ -191,9 +217,11 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
                 save,
                 name,
                 scrape,
+                sync,
             } => {
                 let options = self.scrape_options(&scrape);
-                self.download(id, &path, name, save, &options).await?;
+                self.download(id, &path, name, save, &options, &(&sync).into())
+                    .await?;
             }
             Commands::Tree {
                 source,
@@ -208,9 +236,13 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
                     self.local_tree(course)?.print();
                 }
             },
-            Commands::Sync { course, scrape } => {
+            Commands::Sync {
+                course,
+                scrape,
+                sync,
+            } => {
                 let options = self.scrape_options(&scrape);
-                self.sync(course, &options).await?;
+                self.sync(course, &options, &(&sync).into()).await?;
             }
             Commands::Config { command } => self.run_config(command)?,
         }

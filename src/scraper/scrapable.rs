@@ -25,6 +25,7 @@ pub struct TransientScrapeable {
     pub item_type: ScrapeType,
     pub url: Url,
     pub name: String,
+    pub revision: Option<String>,
 }
 
 #[async_trait::async_trait]
@@ -34,16 +35,15 @@ impl Scrapeable for TransientScrapeable {
         _client: &Client,
         _scrape_options: &ScrapeOptions,
     ) -> Result<(ScrapeObject, Vec<Box<dyn Scrapeable + Send + Sync>>), Error> {
-        Ok((
-            ScrapeObject::new(
-                self.order_index,
-                self.parent,
-                self.item_type.clone(),
-                self.url.clone(),
-                self.name.clone(),
-            ),
-            Vec::new(),
-        ))
+        let mut result = ScrapeObject::new(
+            self.order_index,
+            self.parent,
+            self.item_type.clone(),
+            self.url.clone(),
+            self.name.clone(),
+        );
+        result.revision = self.revision.clone();
+        Ok((result, Vec::new()))
     }
 
     fn get_url(&self) -> Url {
@@ -57,6 +57,7 @@ pub fn build_scrapeable(
     parent: Option<Uuid>,
     url: String,
     name: String,
+    revision: Option<String>,
     _scrape_options: &ScrapeOptions,
 ) -> Option<Box<dyn Scrapeable + Send + Sync>> {
     let url = match base_url().and_then(|base| Ok(base.join(&url)?)) {
@@ -68,5 +69,5 @@ pub fn build_scrapeable(
     };
     let s_type = ScrapeType::from_url(&url);
 
-    Some(s_type.get_scrapable(index, parent, url, name))
+    Some(s_type.get_scrapable(index, parent, url, name, revision))
 }

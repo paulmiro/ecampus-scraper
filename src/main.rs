@@ -6,6 +6,7 @@ use clap::Parser;
 use ecampus::Ecampus;
 
 mod auth;
+mod cache;
 mod cli;
 mod config;
 mod course;
