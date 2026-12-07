@@ -1,8 +1,8 @@
 use anyhow::{Context, Error, Result};
 use futures_util::StreamExt;
 use indicatif::{ProgressBar, ProgressStyle};
-use reqwest::header::{CONTENT_DISPOSITION, CONTENT_LENGTH};
 use reqwest::Client;
+use reqwest::header::{CONTENT_DISPOSITION, CONTENT_LENGTH};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;

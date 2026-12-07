@@ -15,19 +15,17 @@ fn build_tree_recursive(current_path: PathBuf) -> LocalTreeNode {
     let is_folder = current_path.is_dir();
     let mut node = LocalTreeNode::new(is_folder, current_path.clone());
 
-    if is_folder {
-        if let Ok(entries) = fs::read_dir(current_path) {
-            for entry in entries.flatten() {
-                // unfinished downloads do not count as present
-                if entry
-                    .file_name()
-                    .to_string_lossy()
-                    .ends_with(PARTIAL_SUFFIX)
-                {
-                    continue;
-                }
-                node.children.push(build_tree_recursive(entry.path()));
+    if is_folder && let Ok(entries) = fs::read_dir(current_path) {
+        for entry in entries.flatten() {
+            // unfinished downloads do not count as present
+            if entry
+                .file_name()
+                .to_string_lossy()
+                .ends_with(PARTIAL_SUFFIX)
+            {
+                continue;
             }
+            node.children.push(build_tree_recursive(entry.path()));
         }
     }
 

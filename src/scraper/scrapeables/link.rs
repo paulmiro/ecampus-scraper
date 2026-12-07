@@ -1,7 +1,7 @@
 use anyhow::{Context, Error, Result};
-use reqwest::redirect::Policy;
 use reqwest::Client;
 use reqwest::Url;
+use reqwest::redirect::Policy;
 use uuid::Uuid;
 
 use crate::scraper::scrapable::Scrapeable;

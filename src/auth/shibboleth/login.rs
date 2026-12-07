@@ -88,10 +88,9 @@ impl Form {
             .select(&field_selector)
             .find(is_submit)
             .and_then(to_pair)
+            && !fields.iter().any(|(n, _)| *n == name)
         {
-            if !fields.iter().any(|(n, _)| *n == name) {
-                fields.push((name, value));
-            }
+            fields.push((name, value));
         }
 
         Ok(Form { action, fields })

@@ -1,7 +1,7 @@
 use anyhow::{Context, Ok, Result};
+use reqwest::Client;
 use reqwest::cookie::Jar;
 use reqwest::redirect::Policy;
-use reqwest::Client;
 use std::collections::HashMap;
 use std::path::Path;
 

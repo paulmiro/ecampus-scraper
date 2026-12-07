@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::course::{parse_course_id, Course};
+use crate::course::{Course, parse_course_id};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {

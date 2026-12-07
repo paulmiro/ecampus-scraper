@@ -1,7 +1,7 @@
 use std::{path::PathBuf, sync::Arc};
 
 use anyhow::{Context, Result};
-use reqwest::{redirect::Policy, Client};
+use reqwest::{Client, redirect::Policy};
 
 use crate::auth::{
     provider::{AuthProvider, AuthProviderFactory},

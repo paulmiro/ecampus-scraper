@@ -1,7 +1,7 @@
 use std::{fmt::Debug, path::PathBuf, sync::Arc};
 
 use anyhow::Result;
-use reqwest::{redirect::Policy, Client};
+use reqwest::{Client, redirect::Policy};
 
 #[async_trait::async_trait]
 pub trait AuthProvider: Send + Sync + Debug {

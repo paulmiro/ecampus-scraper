@@ -1,7 +1,7 @@
 use colored::*;
 use reqwest::Client;
 use std::collections::HashMap;
-use std::io::{stdout, Write};
+use std::io::{Write, stdout};
 use std::sync::Arc;
 use std::time::Instant;
 use tokio::sync::Semaphore;

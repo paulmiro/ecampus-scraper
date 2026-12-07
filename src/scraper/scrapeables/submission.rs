@@ -3,7 +3,7 @@ use reqwest::Client;
 use url::Url;
 use uuid::Uuid;
 
-use crate::scraper::scrapable::{build_scrapeable, Scrapeable};
+use crate::scraper::scrapable::{Scrapeable, build_scrapeable};
 use crate::scraper::scrape_object::ScrapeObject;
 use crate::scraper::scrape_options::ScrapeOptions;
 use crate::scraper::scrape_type::ScrapeType;

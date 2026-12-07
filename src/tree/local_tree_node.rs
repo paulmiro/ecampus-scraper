@@ -4,7 +4,7 @@ use url::Url;
 
 use crate::tree::linkable::Linkable;
 use crate::tree::printable::Printable;
-use crate::tree::tree_comparer::{compare_trees, ComparableTreeNode};
+use crate::tree::tree_comparer::{ComparableTreeNode, compare_trees};
 use crate::tree::tree_node::TreeNode;
 
 #[derive(Debug, Clone)]

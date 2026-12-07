@@ -3,7 +3,7 @@ name = "ecampus-scraper"
 description = "A command-line tool to scrape course material from eCampus, the ILIAS instance of the University of Bonn."
 version = "2.3.0"
 authors = ["Felix Schmitt", "Paul Mika Rohde"]
-edition = "2021"
+edition = "2024"
 license = "MIT"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

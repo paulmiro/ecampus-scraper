@@ -1,17 +1,17 @@
 use anyhow::{Context, Result};
-use reqwest::redirect::Policy;
 use reqwest::Client;
+use reqwest::redirect::Policy;
 use std::fs::create_dir_all;
 use std::path::{Path, PathBuf};
 
 use crate::auth::provider::{AuthProvider, AuthProviderFactory};
-use crate::config::{absolute_path, get_config_dir, Config, CourseConfig};
+use crate::config::{Config, CourseConfig, absolute_path, get_config_dir};
 use crate::course::Course;
 use crate::scraper::crawler::scrape_courses;
 use crate::scraper::scrape_object::ScrapeObject;
 use crate::scraper::scrape_options::ScrapeOptions;
 use crate::tree::local_tree_node::LocalTreeNode;
-use crate::tree::tree_connector::{connect_trees, TreeConnectorNode};
+use crate::tree::tree_connector::{TreeConnectorNode, connect_trees};
 
 /// Root of the eCampus ILIAS installation; relative links are resolved against it.
 pub fn base_url() -> Result<reqwest::Url> {

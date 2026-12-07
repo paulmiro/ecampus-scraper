@@ -4,7 +4,7 @@ use colored::{Color, Colorize};
 use std::path::PathBuf;
 
 use crate::auth::provider::{AuthProvider, AuthProviderFactory};
-use crate::config::{absolute_path, CourseConfig};
+use crate::config::{CourseConfig, absolute_path};
 use crate::course::parse_course_id;
 use crate::ecampus::Ecampus;
 use crate::scraper::scrape_options::ScrapeOptions;
