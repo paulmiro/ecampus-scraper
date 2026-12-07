@@ -69,6 +69,7 @@
         flake.homeManagerModules.default =
           {
             config,
+            options,
             lib,
             pkgs,
             ...
@@ -107,15 +108,21 @@
                     };
                   };
                 };
-                description = "Configuration written to config.toml";
+                description = ''
+                  Configuration written to config.toml. If it is not set, no config.toml is
+                  generated, and courses can be managed with `ecampus-scraper config course`.
+                '';
               };
             };
 
             config = lib.mkIf cfg.enable {
               home.packages = [ self.packages.${pkgs.stdenv.hostPlatform.system}.default ];
 
-              xdg.configFile."ecampus-scraper/config.toml".source =
-                (pkgs.formats.toml { }).generate "config.toml" cfg.settings;
+              xdg.configFile."ecampus-scraper/config.toml" =
+                lib.mkIf options.programs.ecampus-scraper.settings.isDefined
+                  {
+                    source = (pkgs.formats.toml { }).generate "config.toml" cfg.settings;
+                  };
             };
           };
       }

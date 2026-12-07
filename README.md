@@ -78,7 +78,7 @@ This repository provides a nix Flake. You can use it either as a standard packag
 
 ### 1. Using the Home Manager Module (Recommended)
 
-This is the cleanest way to use ecampus-scraper. It handles both the package installation and the creation of `~/.config/ecampus-scraper/config.toml`. The generated config is read-only, so manage courses in your Home Manager configuration instead of with `config course`.
+This is the cleanest way to use ecampus-scraper. It handles both the package installation and the creation of `~/.config/ecampus-scraper/config.toml`. The generated config is read-only, so manage courses in your Home Manager configuration instead of with `config course`. If `settings` is not set, no config is generated, and `config course` can be used as usual.
 
 In your `flake.nix`:
 
