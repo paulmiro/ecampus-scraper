@@ -22,6 +22,11 @@ pub fn base_url() -> Result<reqwest::Url> {
     reqwest::Url::parse("https://ecampus.uni-bonn.de/").context("Invalid eCampus base url")
 }
 
+/// For after changing the config in a way that the next sync acts on.
+pub fn print_sync_hint() {
+    println!("Run `ecampus-scraper sync` next to download the courses.");
+}
+
 #[derive(Clone, Debug)]
 pub struct Ecampus<AuthProviderType: AuthProvider + AuthProviderFactory> {
     client: Option<Client>,
@@ -327,7 +332,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
         for name in &added {
             println!("Added course: {}", name.color(Color::Green));
         }
-        println!("Run `ecampus-scraper sync` to download them.");
+        print_sync_hint();
         Ok(())
     }
 }

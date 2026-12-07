@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use crate::auth::provider::{AuthProvider, AuthProviderFactory};
 use crate::config::{CourseConfig, absolute_path};
 use crate::course::{SyncOptions, parse_course_id};
-use crate::ecampus::Ecampus;
+use crate::ecampus::{Ecampus, print_sync_hint};
 use crate::scraper::scrape_options::ScrapeOptions;
 use crate::tree::printable::Printable;
 
@@ -291,6 +291,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
                         display_name.color(Color::Green),
                         id.to_string().color(Color::Blue)
                     );
+                    print_sync_hint();
                 }
                 ConfigCoursesCommands::Remove { course } => {
                     let mut config = self.get_config()?;
@@ -332,6 +333,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
                         old_id.to_string().color(Color::Blue),
                         new_id.to_string().color(Color::Blue)
                     );
+                    print_sync_hint();
                 }
                 ConfigCoursesCommands::SetPath { course, path } => {
                     let mut config = self.get_config()?;
@@ -347,6 +349,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
                         name.color(Color::Green),
                         path.display()
                     );
+                    print_sync_hint();
                 }
             },
         }
