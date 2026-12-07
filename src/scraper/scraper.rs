@@ -1,10 +1,11 @@
 use colored::*;
-use dashmap::DashMap;
 use reqwest::Client;
+use std::collections::HashMap;
 use std::io::{stdout, Write};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
+use tokio::sync::Semaphore;
+use tokio::task::JoinSet;
 use uuid::Uuid;
 
 use crate::course::Course;
@@ -12,6 +13,8 @@ use crate::course::Course;
 use crate::scraper::scrapable::Scrapeable;
 use crate::scraper::scrape_object::ScrapeObject;
 use crate::scraper::scrape_options::ScrapeOptions;
+
+const MAX_CONCURRENT_REQUESTS: usize = 10;
 
 pub async fn scrape_courses<'a>(
     client: &Client,
@@ -21,19 +24,19 @@ pub async fn scrape_courses<'a>(
     let roots: Vec<Box<dyn Scrapeable>> = courses
         .iter()
         .enumerate()
-        .map(|course| course.1.build_remote_root(course.0))
+        .map(|(index, course)| course.build_remote_root(index))
         .collect();
 
     let output = format!(
         ">> Scraping courses: {}",
         courses
             .iter()
-            .map(|course| { course.name.clone() })
-            .collect::<Vec<String>>()
+            .map(|course| course.name.as_str())
+            .collect::<Vec<_>>()
             .join(", ")
     )
     .color(Color::Blue);
-    println!("{}", output);
+    print!("{}", output);
     stdout().flush().unwrap_or_default();
 
     let scraped_roots = scrape_trees(client.clone(), roots, opts.clone()).await;
@@ -41,13 +44,10 @@ pub async fn scrape_courses<'a>(
     scraped_roots
         .into_iter()
         .filter_map(|root| {
-            let fitting_course = courses
+            let course = courses
                 .iter()
-                .find(|course| course.get_root_url().eq(&root.url));
-            if let Some(course) = fitting_course {
-                return Some((*course, root));
-            }
-            None
+                .find(|course| course.get_root_url() == root.url)?;
+            Some((*course, root))
         })
         .collect()
 }
@@ -62,150 +62,90 @@ async fn scrape_trees(
     let nodes = scrape_all_nodes(client, roots, opts).await;
     let tree = build_tree(nodes);
 
-    let duration = start.elapsed();
-    println!(" ({:?})", duration);
+    println!(" ({:?})", start.elapsed());
 
     tree
 }
 
+/// Scrapes the roots and, breadth first, everything below them.
 async fn scrape_all_nodes(
     client: Client,
     roots: Vec<Box<dyn Scrapeable>>,
     opts: ScrapeOptions,
-) -> DashMap<Uuid, ScrapeObject> {
-    let nodes = Arc::new(DashMap::new());
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-    let inflight = Arc::new(AtomicUsize::new(0));
-    let opts = Arc::new(opts);
+) -> HashMap<Uuid, ScrapeObject> {
     let client = Arc::new(client);
+    let opts = Arc::new(opts);
+    let semaphore = Arc::new(Semaphore::new(MAX_CONCURRENT_REQUESTS));
+
+    let mut tasks = JoinSet::new();
+    let spawn = |tasks: &mut JoinSet<_>, item: Box<dyn Scrapeable>| {
+        let client = client.clone();
+        let opts = opts.clone();
+        let semaphore = semaphore.clone();
+
+        tasks.spawn(async move {
+            let _permit = semaphore.acquire_owned().await.unwrap();
+            let result = item.scrape(&client, &opts).await;
+            (item.get_url(), result)
+        });
+    };
 
     for root in roots {
-        inflight.fetch_add(1, Ordering::SeqCst);
-        tx.send(root).unwrap();
+        spawn(&mut tasks, root);
     }
 
-    let mut tasks = tokio::task::JoinSet::new();
-    let semaphore = Arc::new(tokio::sync::Semaphore::new(10)); // tune concurrency
-
-    loop {
-        match rx.try_recv() {
-            Ok(item) => {
-                let permit = semaphore.clone().acquire_owned().await.unwrap();
-                let tx = tx.clone();
-                let nodes = nodes.clone();
-                let inflight = inflight.clone();
-                let client = client.clone();
-                let opts = opts.clone();
-
-                tasks.spawn(async move {
-                    let _permit = permit;
-
-                    match item.scrape(&client, &opts).await {
-                        Ok((result, children)) => {
-                            nodes.insert(result.id, result);
-                            let child_count = children.len();
-
-                            if child_count > 0 {
-                                inflight.fetch_add(child_count, Ordering::SeqCst);
-                                for child in children {
-                                    tx.send(child).unwrap();
-                                }
-                            }
-                        }
-                        Err(e) => {
-                            eprintln!("Error scraping {}: {:?}", item.get_url(), e);
-                        }
-                    }
-
-                    inflight.fetch_sub(1, Ordering::SeqCst);
-                });
-            }
-            Err(tokio::sync::mpsc::error::TryRecvError::Empty) => {
-                if inflight.load(Ordering::SeqCst) == 0 {
-                    break;
+    let mut nodes = HashMap::new();
+    while let Some(joined) = tasks.join_next().await {
+        match joined {
+            Ok((_, Ok((node, children)))) => {
+                nodes.insert(node.id, node);
+                for child in children {
+                    spawn(&mut tasks, child);
                 }
-                // Sleep briefly to avoid busy-waiting
-                tokio::time::sleep(tokio::time::Duration::from_millis(10)).await;
             }
-            Err(tokio::sync::mpsc::error::TryRecvError::Disconnected) => {
-                // Channel closed, but shouldn't happen here
-                break;
-            }
+            Ok((url, Err(e))) => eprintln!("Error scraping {}: {:?}", url, e),
+            Err(e) => eprintln!("Scraping task failed: {}", e),
         }
     }
 
-    while inflight.load(Ordering::SeqCst) > 0 {
-        if let Some(res) = tasks.join_next().await {
-            res.unwrap();
-        }
-    }
-    Arc::unwrap_or_clone(nodes)
+    nodes
 }
 
-pub fn build_tree(nodes: DashMap<Uuid, ScrapeObject>) -> Vec<ScrapeObject> {
-    let ids: Vec<Uuid> = nodes.iter().map(|n| *n.key()).collect();
-    let parent_map: DashMap<Uuid, Vec<Uuid>> = DashMap::new();
+/// Assembles the flat list of scraped nodes into trees, returning the roots.
+fn build_tree(mut nodes: HashMap<Uuid, ScrapeObject>) -> Vec<ScrapeObject> {
+    let mut children_of: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+    let mut root_ids = Vec::new();
 
-    // Build map of parent with all children
-    ids.iter().for_each(|id| {
-        let node = nodes.get(id).unwrap();
-        let parent = node.parent;
-
-        if let Some(parent) = parent {
-            if let Some(mut children) = parent_map.get_mut(&parent) {
-                children.push(node.id);
-            } else {
-                parent_map.insert(parent, vec![node.id]);
-            }
-        }
-
-        if !parent_map.contains_key(id) {
-            parent_map.insert(*id, vec![]);
-        }
-    });
-
-    // Go to each object that has not children in the parent_map and add it to the tree
-    while !parent_map.is_empty() {
-        let leaf_nodes: Vec<Uuid> = parent_map
-            .iter()
-            .filter_map(|pair| {
-                if pair.value().is_empty() {
-                    return Some(*pair.key());
-                }
-
-                None
-            })
-            .collect();
-
-        for id in leaf_nodes {
-            parent_map.remove(&id);
-
-            let node = nodes.remove(&id).unwrap();
-            let parent = node.1.parent;
-
-            if let Some(parent) = parent {
-                parent_map
-                    .get_mut(&parent)
-                    .unwrap()
-                    .retain(|stored_id| stored_id != &id);
-
-                if let Some(mut parent_node) = nodes.get_mut(&parent) {
-                    parent_node.children.push(node.1);
-                    parent_node.children.sort_by_key(|c| c.order_index);
-                }
-            } else {
-                nodes.insert(node.1.id, node.1);
-            }
+    for node in nodes.values() {
+        match node.parent {
+            Some(parent) => children_of.entry(parent).or_default().push(node.id),
+            None => root_ids.push(node.id),
         }
     }
 
-    let mut root_nodes: Vec<ScrapeObject> = nodes
+    fn attach(
+        id: Uuid,
+        nodes: &mut HashMap<Uuid, ScrapeObject>,
+        children_of: &HashMap<Uuid, Vec<Uuid>>,
+    ) -> Option<ScrapeObject> {
+        let mut node = nodes.remove(&id)?;
+
+        if let Some(child_ids) = children_of.get(&id) {
+            node.children = child_ids
+                .iter()
+                .filter_map(|child| attach(*child, nodes, children_of))
+                .collect();
+            node.children.sort_by_key(|child| child.order_index);
+        }
+
+        Some(node)
+    }
+
+    let mut roots: Vec<ScrapeObject> = root_ids
         .into_iter()
-        .filter(|(_, node)| node.parent.is_none())
-        .map(|(_, node)| node)
+        .filter_map(|id| attach(id, &mut nodes, &children_of))
         .collect();
+    roots.sort_by_key(|root| root.order_index);
 
-    root_nodes.sort_by_key(|c| c.order_index);
-
-    root_nodes
+    roots
 }
