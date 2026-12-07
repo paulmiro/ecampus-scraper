@@ -10,6 +10,7 @@ mod cache;
 mod cli;
 mod config;
 mod course;
+mod discover;
 pub(crate) mod ecampus;
 mod scraper;
 mod tree;

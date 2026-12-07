@@ -91,6 +91,12 @@ pub enum Commands {
         sync: SyncArgs,
     },
 
+    /// Find the courses you are a member of, and pick which ones to add to the config
+    Discover {
+        /// Directory to download the courses into, each into a directory named after it
+        path: PathBuf,
+    },
+
     /// Print the tree of the configured courses
     Tree {
         /// Source to scrape from
@@ -218,6 +224,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
                 self.download(id, &path, name, save, &options, &(&sync).into())
                     .await?;
             }
+            Commands::Discover { path } => self.discover(&path).await?,
             Commands::Tree {
                 source,
                 course,

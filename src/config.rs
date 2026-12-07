@@ -197,6 +197,16 @@ pub fn absolute_path(path: &Path) -> Result<PathBuf> {
     std::path::absolute(path).with_context(|| format!("Invalid path {}", path.display()))
 }
 
+/// `path` with the home directory shortened to `~`.
+pub fn display_path(path: &Path) -> String {
+    let home = BaseDirs::new().map(|dirs| dirs.home_dir().to_path_buf());
+    match home.and_then(|home| path.strip_prefix(&home).ok().map(Path::to_path_buf)) {
+        Some(relative) if relative.as_os_str().is_empty() => "~".to_string(),
+        Some(relative) => format!("~/{}", relative.display()),
+        None => path.display().to_string(),
+    }
+}
+
 pub fn get_config_dir() -> Result<PathBuf> {
     let qualifier = "";
     let organization = "";

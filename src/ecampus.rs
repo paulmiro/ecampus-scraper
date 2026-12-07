@@ -6,13 +6,16 @@ use std::fs::create_dir_all;
 use std::path::{Path, PathBuf};
 
 use crate::auth::provider::{AuthProvider, AuthProviderFactory};
-use crate::config::{Config, CourseConfig, absolute_path, get_config_dir};
+use crate::cli::select::{Choice, select};
+use crate::config::{Config, CourseConfig, absolute_path, display_path, get_config_dir};
 use crate::course::{Course, SyncOptions};
+use crate::discover::fetch_memberships;
 use crate::scraper::crawler::scrape_courses;
 use crate::scraper::scrape_object::ScrapeObject;
 use crate::scraper::scrape_options::ScrapeOptions;
 use crate::tree::local_tree_node::LocalTreeNode;
 use crate::tree::tree_connector::{TreeConnectorNode, connect_trees};
+use crate::utils::sanitize::sanitize_name;
 
 /// Root of the eCampus ILIAS installation; relative links are resolved against it.
 pub fn base_url() -> Result<reqwest::Url> {
@@ -226,5 +229,105 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
                 .collect::<Vec<ScrapeObject>>(),
             String::from("ecampus"),
         ))
+    }
+
+    /// Lets the user pick some of the courses they are a member of and adds them to the
+    /// config, each downloading into a directory named after it in `path`.
+    pub async fn discover(&mut self, path: &Path) -> Result<()> {
+        let path = absolute_path(path)?;
+        let mut config = self.get_config_or_default()?;
+        let client = self.get_client().await?;
+
+        let memberships = fetch_memberships(&client).await?;
+        if memberships
+            .iter()
+            .all(|membership| config.courses.iter().any(|c| c.id == membership.id))
+        {
+            println!(
+                "All {} courses you are a member of are configured already.",
+                memberships.len()
+            );
+            return Ok(());
+        }
+
+        let choices = memberships
+            .iter()
+            .map(|membership| {
+                let mut detail = membership.id.to_string();
+                if membership.is_group {
+                    detail.push_str(" · group");
+                }
+                let present = config.courses.iter().find(|c| c.id == membership.id);
+                if let Some(course) = present {
+                    detail.push_str(&format!(
+                        " (already present at {})",
+                        display_path(&course.path)
+                    ));
+                }
+                Choice {
+                    key: membership.id,
+                    name: membership.name.clone(),
+                    detail,
+                    selected: false,
+                    present: present.is_some(),
+                }
+            })
+            .collect();
+        let header = format!("Courses are downloaded to {}/<name>", display_path(&path));
+
+        let taken: Vec<String> = config
+            .courses
+            .iter()
+            .filter_map(|course| course.name.as_ref().map(|name| name.to_lowercase()))
+            .collect();
+        let validate = |selected: &[&Choice]| {
+            let mut names = taken.clone();
+            let mut directories = Vec::new();
+            for choice in selected {
+                let name = choice.name.to_lowercase();
+                if names.contains(&name) {
+                    return Err(format!(
+                        "There is already a course named {:?}, press r to rename one",
+                        choice.name
+                    ));
+                }
+                let directory = sanitize_name(choice.name.clone());
+                if directories.contains(&directory) {
+                    return Err(format!(
+                        "Several courses would be downloaded to {:?}, press r to rename one",
+                        directory
+                    ));
+                }
+                names.push(name);
+                directories.push(directory);
+            }
+            Ok(())
+        };
+
+        let Some(selected) = select(&header, choices, validate)? else {
+            println!("Cancelled, no courses were added.");
+            return Ok(());
+        };
+        if selected.is_empty() {
+            println!("No courses were selected.");
+            return Ok(());
+        }
+
+        let mut added = Vec::new();
+        for choice in &selected {
+            config.add_course(CourseConfig {
+                name: Some(choice.name.clone()),
+                id: choice.key,
+                path: path.join(sanitize_name(choice.name.clone())),
+            })?;
+            added.push(choice.name.clone());
+        }
+        config.save()?;
+
+        for name in &added {
+            println!("Added course: {}", name.color(Color::Green));
+        }
+        println!("Run `ecampus-scraper sync` to download them.");
+        Ok(())
     }
 }

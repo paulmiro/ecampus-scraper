@@ -503,6 +503,7 @@ dependencies = [
  "chrono",
  "clap",
  "colored",
+ "crossterm",
  "directories",
  "futures-util",
  "htmd",
