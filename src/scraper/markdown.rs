@@ -11,8 +11,19 @@ use url::Url;
 use crate::ecampus::base_url;
 use crate::utils::sanitize::sanitize_name;
 
+/// Images to download, with the file names markdown refers to them by.
+pub(crate) type Images = Vec<(Url, String)>;
+
+/// Directory next to a markdown file that its images are saved to.
+pub(crate) const ASSETS_DIR: &str = ".assets";
+
 /// Elements that are not part of the content they are in, like the list of items on a page.
-const SKIPPED_CLASSES: &[&str] = &["ilContainerBlock", "il-copg-mob-fullscreen-modal"];
+const SKIPPED_CLASSES: &[&str] = &[
+    "ilContainerBlock",
+    "il-copg-mob-fullscreen-modal",
+    // the list of threads below the page content of a forum
+    "il-panel-listing-std-container",
+];
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Markdown {
@@ -23,10 +34,10 @@ pub(crate) struct Markdown {
 }
 
 /// Converts eCampus `html` to markdown, referring to images hosted on eCampus as files in
-/// `images_dir`, relative to the markdown file.
-pub(crate) fn html_to_markdown(html: &str, images_dir: &str) -> Result<Markdown> {
+/// [`ASSETS_DIR`], relative to the markdown file.
+pub(crate) fn html_to_markdown(html: &str) -> Result<Markdown> {
     let images = Arc::new(Mutex::new(Vec::new()));
-    let text = converter(base_url()?, images_dir.to_string(), images.clone())
+    let text = converter(base_url()?, images.clone())
         .convert(html)
         .context("Could not convert to markdown")?;
 
@@ -86,17 +97,14 @@ fn has_skipped_class(element: &Element) -> bool {
 }
 
 /// ILIAS links are relative to the root of the installation, not to the page.
-fn converter(
-    base: Url,
-    images_dir: String,
-    images: Arc<Mutex<Vec<(Url, String)>>>,
-) -> HtmlToMarkdown {
+fn converter(base: Url, images: Arc<Mutex<Vec<(Url, String)>>>) -> HtmlToMarkdown {
     let link_base = base.clone();
 
     HtmlToMarkdown::builder()
         .options(Options {
             bullet_list_marker: BulletListMarker::Dash,
             ul_bullet_spacing: 1,
+            ol_number_spacing: 1,
             ..Options::default()
         })
         .skip_tags(vec!["script", "style", "noscript"])
@@ -145,7 +153,7 @@ fn converter(
                 {
                     images.push((url, file_name.clone()));
                 }
-                format!("{}/{}", images_dir, file_name)
+                format!("{}/{}", ASSETS_DIR, file_name)
             } else {
                 url.to_string()
             };

@@ -8,7 +8,7 @@ use crate::scraper::scrape_object::ScrapeObject;
 use crate::scraper::scrape_options::ScrapeOptions;
 use crate::scraper::scrape_type::ScrapeType;
 use crate::scraper::scrapeables::container_item::extract_container_items;
-use crate::scraper::scrapeables::description::{DESCRIPTION_FILE, parse_description};
+use crate::scraper::scrapeables::description::{COURSE_FILE, parse_description};
 use crate::scraper::scrapeables::request::request_page_with_url;
 use crate::utils::sanitize::sanitize_name;
 use crate::utils::selector;
@@ -86,7 +86,7 @@ impl Scrapeable for IliasFolder {
                 order_index: 0,
                 item_type: ScrapeType::Description,
                 url: self.url.clone(),
-                name: DESCRIPTION_FILE.to_string(),
+                name: COURSE_FILE.to_string(),
             })),
             Ok(None) => {}
             Err(e) => eprintln!("Could not read the description of {}: {:?}", self.name, e),

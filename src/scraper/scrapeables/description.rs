@@ -3,14 +3,13 @@ use reqwest::Client;
 use std::path::Path;
 use url::Url;
 
-use crate::scraper::markdown::{download_images, html_to_markdown};
+use crate::scraper::markdown::{ASSETS_DIR, download_images, html_to_markdown};
 use crate::scraper::scrapeables::request::request_page;
 use crate::utils::selector;
 
-/// Name of the file a container's page content is saved to.
-pub(crate) const DESCRIPTION_FILE: &str = "description.md";
-/// Directory next to the description that its images are saved to.
-pub(crate) const IMAGES_DIR: &str = "description-images";
+/// Names of the files the page content of courses, folders and forums is saved to.
+pub(crate) const COURSE_FILE: &str = "course.md";
+pub(crate) const FORUM_FILE: &str = "forum.md";
 
 /// ILIAS marks the start of a container's editable page content with this comment.
 const PAGE_START: &str = "<!--COPage-PageTop-->";
@@ -33,7 +32,7 @@ pub(crate) fn parse_description(page: &str) -> Result<Option<Description>> {
         return Ok(None);
     };
 
-    let markdown = html_to_markdown(content, IMAGES_DIR)?;
+    let markdown = html_to_markdown(content)?;
     if markdown.text.is_empty() {
         return Ok(None);
     }
@@ -44,17 +43,22 @@ pub(crate) fn parse_description(page: &str) -> Result<Option<Description>> {
     }))
 }
 
-/// Downloads the description of the container page at `page_url` into `dir`.
+/// Downloads the description of the container page at `page_url` into the file `name` in `dir`.
 /// Returns whether the description file was created or changed.
-pub(crate) async fn save_description(client: &Client, page_url: &Url, dir: &Path) -> Result<bool> {
+pub(crate) async fn save_description(
+    client: &Client,
+    page_url: &Url,
+    dir: &Path,
+    name: &str,
+) -> Result<bool> {
     let page = request_page(page_url.as_str(), client).await?;
     let Some(description) = parse_description(&page)? else {
         return Ok(false);
     };
 
-    download_images(client, &description.images, &dir.join(IMAGES_DIR)).await?;
+    download_images(client, &description.images, &dir.join(ASSETS_DIR)).await?;
 
-    let file = dir.join(DESCRIPTION_FILE);
+    let file = dir.join(name);
     if std::fs::read_to_string(&file).is_ok_and(|existing| existing == description.markdown) {
         return Ok(false);
     }
@@ -92,7 +96,7 @@ mod tests {
             "**Wichtig:** Vorlesung\n\n\
              - Erste [Quelle](https://example.org/a)\n\
              - Forum [hier](<https://ecampus.uni-bonn.de/goto.php/frm/7>)\n\n\
-             ![](<description-images/mm_42_My Plan.png>)\n\n\
+             ![](<.assets/mm_42_My Plan.png>)\n\n\
              ![Logo](<https://example.org/logo.png>)\n"
         );
         assert_eq!(
@@ -143,6 +147,16 @@ mod tests {
         assert_eq!(
             parse_description(&page(
                 "<!--COPage-PageTop--><p class=\"ilc_Paragraph\"><!--Break--></p>"
+            ))
+            .unwrap(),
+            None
+        );
+        // a forum, whose list of threads follows its page content
+        assert_eq!(
+            parse_description(&page(
+                "<!--COPage-PageTop--><div style=\"clear:both;\"><!--Break--></div>\
+                 <div class=\"panel panel-flex il-panel-listing-std-container\">\
+                 <h2>Themenübersicht</h2><a href=\"x\">Thread</a></div>"
             ))
             .unwrap(),
             None

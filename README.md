@@ -10,7 +10,8 @@ Forked from [FelixSmtt/iliasScraper](https://github.com/FelixSmtt/iliasScraper),
 - One-off downloads of a course into any directory
 - TOML-based configuration of courses, editable via the CLI
 - Syncing new course materials of all configured courses
-- Saving the descriptions of courses and folders as `description.md`, with their images, and keeping them up to date
+- Saving the descriptions of courses and folders as `course.md`, with their images in `.assets/`, and keeping them up to date
+- Saving forum threads as markdown, one file per thread, updated when new posts are added
 
 ## Installation
 

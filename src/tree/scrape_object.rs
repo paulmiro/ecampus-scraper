@@ -8,6 +8,7 @@ use crate::scraper::scrape_object::ScrapeObject;
 use crate::scraper::scrape_options::ScrapeOptions;
 use crate::scraper::scrape_type::ScrapeType;
 use crate::scraper::scrapeables::description::save_description;
+use crate::scraper::scrapeables::forum::save_thread;
 use crate::tree::downloadable::{Downloadable, download_file, save_link};
 use crate::tree::linkable::Linkable;
 use crate::tree::printable::Printable;
@@ -29,6 +30,7 @@ impl TreeNode<ScrapeObject> for ScrapeObject {
 
     fn is_container(&self) -> bool {
         self.item_type == ScrapeType::Folder
+            || self.item_type == ScrapeType::Forum
             || self.item_type == ScrapeType::LinkLibrary
             || self.item_type == ScrapeType::MediaLibrary
             || self.item_type == ScrapeType::Submissions
@@ -72,7 +74,17 @@ impl Downloadable<ScrapeObject> for ScrapeObject {
                 save_link(url, self.get_name(), path)?;
             } else if self.item_type.eq(&ScrapeType::Description) {
                 println!(">> Saving description to {:?}", path);
-                save_description(client, &url, &path).await?;
+                save_description(client, &url, &path, self.get_name()).await?;
+            } else if self.item_type.eq(&ScrapeType::ForumThread) {
+                println!(">> Saving thread {} to {:?}", self.get_name(), path);
+                save_thread(
+                    client,
+                    &url,
+                    self.revision.as_deref(),
+                    &path,
+                    self.get_name(),
+                )
+                .await?;
             } else {
                 println!(
                     ">> Downloading {} to {:?}",
@@ -91,6 +103,7 @@ impl Downloadable<ScrapeObject> for ScrapeObject {
         self.item_type.eq(&ScrapeType::File)
             || self.item_type.eq(&ScrapeType::Link)
             || self.item_type.eq(&ScrapeType::Description)
+            || self.item_type.eq(&ScrapeType::ForumThread)
             || scrape_options.videos && self.item_type.eq(&ScrapeType::Video)
     }
 }

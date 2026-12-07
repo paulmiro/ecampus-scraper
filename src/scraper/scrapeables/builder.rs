@@ -5,6 +5,7 @@ use crate::scraper::scrapable::{Scrapeable, TransientScrapeable};
 
 use crate::scraper::scrape_type::ScrapeType;
 use crate::scraper::scrapeables::folder::IliasFolder;
+use crate::scraper::scrapeables::forum::IliasForum;
 use crate::scraper::scrapeables::link::IliasLink;
 use crate::scraper::scrapeables::link_library::IliasLinkLibrary;
 use crate::scraper::scrapeables::media_library::IliasMediaLibrary;
@@ -27,10 +28,16 @@ impl ScrapeType {
                 url,
                 name,
             }),
-            ScrapeType::Forum => Box::new(TransientScrapeable {
+            ScrapeType::Forum => Box::new(IliasForum {
                 order_index,
                 parent,
-                item_type: ScrapeType::Forum,
+                url,
+                name,
+            }),
+            ScrapeType::ForumThread => Box::new(TransientScrapeable {
+                order_index,
+                parent,
+                item_type: ScrapeType::ForumThread,
                 url,
                 name,
             }),

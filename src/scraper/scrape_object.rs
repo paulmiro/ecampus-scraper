@@ -12,6 +12,8 @@ pub struct ScrapeObject {
     pub url: Url,
     pub name: String,
     pub children: Vec<ScrapeObject>,
+    /// Changes with the content of things that change, like forum threads
+    pub revision: Option<String>,
 }
 
 impl ScrapeObject {
@@ -30,6 +32,7 @@ impl ScrapeObject {
             name,
             children: Vec::new(),
             order_index,
+            revision: None,
         }
     }
 }

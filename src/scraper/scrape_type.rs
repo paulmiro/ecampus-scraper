@@ -5,6 +5,7 @@ use url::Url;
 pub enum ScrapeType {
     Folder,
     Forum,
+    ForumThread,
     MediaLibrary,
     Link,
     LinkLibrary,
@@ -22,6 +23,7 @@ impl ScrapeType {
         match self {
             ScrapeType::Folder => Color::Blue,
             ScrapeType::Forum => Color::Yellow,
+            ScrapeType::ForumThread => Color::Yellow,
             ScrapeType::MediaLibrary => Color::Magenta,
             ScrapeType::Link => Color::Green,
             ScrapeType::LinkLibrary => Color::Blue,

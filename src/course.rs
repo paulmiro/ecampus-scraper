@@ -12,6 +12,7 @@ use crate::scraper::scrape_type::ScrapeType;
 use crate::scraper::scrapeables::builder::build_root_node;
 use crate::scraper::scrapeables::description::save_description;
 use crate::scraper::scrapeables::folder::{is_registration_page, page_title};
+use crate::scraper::scrapeables::forum::update_thread;
 use crate::scraper::scrapeables::request::request_page_with_url;
 use crate::tree::downloadable::Downloadable;
 use crate::tree::local_tree_handler::build_tree;
@@ -105,14 +106,30 @@ impl Course {
         std::fs::create_dir_all(&self.path)
             .with_context(|| format!("Could not create directory {}", self.path.display()))?;
 
-        // descriptions change, unlike files, so existing ones are updated as well
+        // descriptions and threads change, unlike files, so existing ones are updated as well
         let mut existing = Vec::new();
-        existing_descriptions(&remote_tree_root, &self.path, &mut existing);
-        for (url, dir) in existing {
-            match save_description(client, &url, &dir).await {
-                Ok(true) => println!(">> Updated description in {:?}", dir),
+        existing_changeable(&remote_tree_root, &self.path, &mut existing);
+        for (node, dir) in existing {
+            let updated = match node.item_type {
+                ScrapeType::Description => {
+                    save_description(client, &node.url, &dir, &node.name).await
+                }
+                ScrapeType::ForumThread => {
+                    update_thread(
+                        client,
+                        &node.url,
+                        node.revision.as_deref(),
+                        &dir,
+                        &node.name,
+                    )
+                    .await
+                }
+                _ => Ok(false),
+            };
+            match updated {
+                Ok(true) => println!(">> Updated {:?}", dir.join(&node.name)),
                 Ok(false) => {}
-                Err(e) => eprintln!("Could not update the description in {:?}: {:?}", dir, e),
+                Err(e) => eprintln!("Could not update {:?}: {:?}", dir.join(&node.name), e),
             }
         }
 
@@ -127,15 +144,22 @@ impl Course {
     }
 }
 
-/// The page urls and directories of the descriptions below `node` that were downloaded before.
-fn existing_descriptions(node: &ScrapeObject, dir: &Path, out: &mut Vec<(Url, PathBuf)>) {
+/// The descriptions and threads below `node` that were downloaded before, with their directories.
+fn existing_changeable<'a>(
+    node: &'a ScrapeObject,
+    dir: &Path,
+    out: &mut Vec<(&'a ScrapeObject, PathBuf)>,
+) {
     for child in &node.children {
-        if child.item_type == ScrapeType::Description {
+        if matches!(
+            child.item_type,
+            ScrapeType::Description | ScrapeType::ForumThread
+        ) {
             if dir.join(&child.name).exists() {
-                out.push((child.url.clone(), dir.to_path_buf()));
+                out.push((child, dir.to_path_buf()));
             }
         } else if child.is_container() {
-            existing_descriptions(child, &dir.join(&child.name), out);
+            existing_changeable(child, &dir.join(&child.name), out);
         }
     }
 }
