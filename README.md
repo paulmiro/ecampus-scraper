@@ -1,28 +1,28 @@
-# iliasScraper
+# ecampus-scraper
 
-A Rust library for scraping data from the ILIAS learning management system. It provides functionality for session management, configuration of courses, and downloading course materials.
+A Rust tool for scraping data from [eCampus](https://ecampus.uni-bonn.de), the ILIAS learning management system of the University of Bonn. It provides functionality for session management, configuration of courses, and downloading course materials.
+
+Forked from [FelixSmtt/iliasScraper](https://github.com/FelixSmtt/iliasScraper), which targets the ILIAS instance of KIT.
 
 ## Features
 
-- Session management with support for Shibboleth authentication (Currently only for KIT)
+- Session management with support for Shibboleth authentication via the Uni Bonn Uni-ID
 - JSON-based configuration for courses via CLI
 - Downloading course materials with progress indication
 - Syncing course materials to a local directory
 
 ## Installation
 
-````
-
 ### Build from source
 
 1. Clone the repository:
 
 ```bash
-git clone
-cd iliasScraper
-````
+git clone https://github.com/paulmiro/ecampus-scraper.git
+cd ecampus-scraper
+```
 
-2. Build the project using Cargo:
+2. Build and run the project using Cargo:
 
 ```bash
 cargo run -r -- [COMMAND]
@@ -31,7 +31,7 @@ cargo run -r -- [COMMAND]
 ## Usage
 
 ```
-Usage: ilias [COMMAND]
+Usage: ecampus [OPTIONS] [COMMAND]
 
 Commands:
   tree    Fetch a course tree
@@ -41,21 +41,22 @@ Commands:
   help    Print this message or the help of the given subcommand(s)
 
 Options:
-  -h, --help     Print help
-  -V, --version  Print version
+      --config <FILE>  Path to config.json (credentials.json and session.json are stored next to it)
+  -h, --help           Print help
+  -V, --version        Print version
 ```
 
 ## Configuration
 
-The configuration is stored in a JSON file located at `~/.config/ilias/config.json`. You can edit this file directly or use the CLI to manage your courses and settings.
+The configuration is stored in a JSON file located at `~/.config/ecampus/config.json`. You can edit this file directly or use the CLI to manage your courses and settings.
 
-```json
+```jsonc
 {
   "path": "<path_to_download_directory>",
   "courses": [
     {
       "name": "<course_name>", // Directory and display name for the course
-      "id": 1234567 // ILIAS course ID
+      "id": 1234567 // ILIAS ref_id of the course or folder (the number in its URL)
     }
   ]
 }
@@ -67,7 +68,7 @@ This repository provides a nix Flake. You can use it either as a standard packag
 
 ### 1. Using the Home Manager Module (Recommended)
 
-This is the cleanest way to use iliasScraper. It handles both the package installation and the creation of `~/.config/ilias/config.json`.
+This is the cleanest way to use ecampus-scraper. It handles both the package installation and the creation of `~/.config/ecampus/config.json`.
 
 In your `flake.nix`:
 
@@ -75,16 +76,24 @@ In your `flake.nix`:
 {
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
-    iliasScraper.url = "github:FelixSmtt/iliasScraper";
+    home-manager = {
+      url = "github:nix-community/home-manager";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    ecampus-scraper = {
+      url = "github:paulmiro/ecampus-scraper";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
-  outputs = { iliasScraper, ... }: {
+  outputs = { nixpkgs, home-manager, ecampus-scraper, ... }: {
     # In your Home Manager configuration:
     homeConfigurations."user" = home-manager.lib.homeManagerConfiguration {
+      pkgs = nixpkgs.legacyPackages.x86_64-linux;
       modules = [
-        iliasScraper.homeManagerModules.default
+        ecampus-scraper.homeManagerModules.default
         {
-          programs.ilias = {
+          programs.ecampus = {
             enable = true;
             settings = {
               path = "/home/user/Documents/University";
@@ -107,26 +116,26 @@ If you just want the binary without Nix-managed configuration:
 
 ```nix
 {
-  description = "A Rust library for scraping data from the ILIAS learning management system";
+  description = "My system configuration";
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs/release-25.11";
-    iliasScraper = {
-        url = "github:FelixSmtt/iliasScraper";
-        inputs.nixpkgs.follows = "nixpkgs";
+    ecampus-scraper = {
+      url = "github:paulmiro/ecampus-scraper";
+      inputs.nixpkgs.follows = "nixpkgs";
     };
   };
 
-  outputs = { nixpkgs, iliasScraper, ... }: {
+  outputs = { nixpkgs, ecampus-scraper, ... }: {
     nixosConfigurations.your-hostname = nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
       modules = [
         ./configuration.nix
-        {
+        ({ pkgs, ... }: {
           environment.systemPackages = [
-              inputs.iliasScraper.packages.${pkgs.system}.default
+            ecampus-scraper.packages.${pkgs.stdenv.hostPlatform.system}.default
           ];
-        }
+        })
       ];
     };
   };
