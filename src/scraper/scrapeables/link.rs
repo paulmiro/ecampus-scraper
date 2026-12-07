@@ -24,8 +24,6 @@ impl Scrapeable for IliasLink {
         _client: &Client,
         scrape_options: &ScrapeOptions,
     ) -> Result<(ScrapeObject, Vec<Box<dyn Scrapeable + Send + Sync>>), Error> {
-        // println!("Scraping link {}", url);
-
         let custom_client = scrape_options.auth.authed_client(Policy::none()).await?;
         let r = custom_client
             .get(self.url.clone())
@@ -39,9 +37,10 @@ impl Scrapeable for IliasLink {
             .to_str()
             .context("Failed to convert location header to string")?;
 
-        //println!("Redirected to {}", url);
-
-        let new_url = Url::parse(url).context("Could not parse redirect url")?;
+        let new_url = self
+            .url
+            .join(url)
+            .context("Could not parse redirect url")?;
 
         Ok((
             ScrapeObject::new(

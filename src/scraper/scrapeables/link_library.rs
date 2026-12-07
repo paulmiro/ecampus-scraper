@@ -49,13 +49,13 @@ impl Scrapeable for IliasLinkLibrary {
                 let child_url = child_element.value().attr("href").map(|s| s.to_string())?;
                 let child_name = sanitize_name(child_element.inner_html());
 
-                Some(build_scrapeable(
+                build_scrapeable(
                     idx,
                     result.id.into(),
                     child_url,
                     child_name,
                     scrape_options,
-                ))
+                )
             })
             .collect();
 

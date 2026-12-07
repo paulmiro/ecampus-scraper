@@ -6,6 +6,7 @@ use reqwest::Client;
 use std::path::PathBuf;
 use url::Url;
 
+use crate::ecampus::base_url;
 use crate::tree::local_tree_handler::build_tree;
 
 use crate::scraper::scrapeables::builder::build_root_node;
@@ -26,8 +27,8 @@ impl Course {
     }
 
     pub fn get_root_url(&self) -> Url {
-        format!("https://ecampus.uni-bonn.de/goto.php/fold/{}", self.id)
-            .parse()
+        base_url()
+            .join(&format!("goto.php/fold/{}", self.id))
             .unwrap()
     }
 

@@ -36,16 +36,16 @@ impl Scrapeable for IliasVideo {
             );
         }
 
-        let start_video_url_index = text
+        let start = text
             .find("[{\"src\":\"")
-            .context("Failed to find the start of the video URL in the page text")?;
-        let video_url_index = text
+            .context("Failed to find the start of the video URL in the page text")?
+            + "[{\"src\":\"".len();
+        let end = text[start..]
             .find("\",\"mimetype\":\"")
-            .context("Failed to find the end of the video URL in the page text")?;
+            .context("Failed to find the end of the video URL in the page text")?
+            + start;
 
-        let video_url = &text[(start_video_url_index + 9)..video_url_index];
-
-        // println!("Video URL: {}", video_url);
+        let video_url = &text[start..end];
 
         let new_url: Url = video_url.parse().context("Failed to parse the video URL")?;
 

@@ -1,10 +1,11 @@
 use anyhow::{Context, Ok, Result};
 use reqwest::cookie::Jar;
 use reqwest::redirect::Policy;
-use reqwest::Url;
 use reqwest::Client;
 use std::collections::HashMap;
 use std::path::PathBuf;
+
+use crate::ecampus::base_url;
 
 /// `cookie_header` is a `Cookie` request header value, e.g. "a=1; b=2".
 pub fn session_store(cookie_header: &str, session_file: &PathBuf) -> Result<()> {
@@ -33,7 +34,7 @@ pub fn load_session(
     print_cookies: bool,
     session_file: &PathBuf,
 ) -> Result<Client> {
-    let url = Url::parse("https://ecampus.uni-bonn.de").unwrap();
+    let url = base_url();
     let cookies = session_load(session_file)?;
 
     let jar = Jar::default();

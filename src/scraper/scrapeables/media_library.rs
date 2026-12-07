@@ -8,6 +8,7 @@ use crate::scraper::scrape_object::ScrapeObject;
 use crate::scraper::scrape_options::ScrapeOptions;
 use crate::scraper::scrape_type::ScrapeType;
 use crate::scraper::scrapeables::request::request_page;
+use crate::ecampus::base_url;
 use crate::utils::sanitize::sanitize_name;
 
 #[derive(Debug)]
@@ -39,18 +40,21 @@ impl Scrapeable for IliasMediaLibrary {
 
         let text = request_page(self.url.as_str(), client).await?;
 
-        let start_async_url_index = text
+        let start = text
             .find("url: '/ilias.php")
-            .context("Failed to find the start of the media library url in the page text")?;
-        let end_async_url_index = text
+            .context("Failed to find the start of the media library url in the page text")?
+            + "url: '".len();
+        let end = text[start..]
             .find("&async=true'")
-            .context("Failed to find the end of the media library url in the page text")?;
+            .context("Failed to find the end of the media library url in the page text")?
+            + start
+            + "&async=true".len();
 
-        let async_url = "https://ecampus.uni-bonn.de".to_owned()
-            + &text[(start_async_url_index + 6)..(end_async_url_index + 11)];
+        let async_url = base_url()
+            .join(&text[start..end])
+            .context("Invalid media library url")?;
 
-        //println!("Scraping media library with ACTUAL URL: {:#?}", async_url);
-        let text = request_page(&async_url, client).await?;
+        let text = request_page(async_url.as_str(), client).await?;
         let document = scraper::Html::parse_document(&text);
 
         // table
@@ -87,13 +91,13 @@ impl Scrapeable for IliasMediaLibrary {
                     sanitize_name(title_name).trim(),
                     sanitize_name(date.trim().to_owned()).trim()
                 );
-                Some(build_scrapeable(
+                build_scrapeable(
                     idx,
                     result.id.into(),
                     url,
                     title,
                     scrape_options,
-                ))
+                )
             })
             .collect();
 

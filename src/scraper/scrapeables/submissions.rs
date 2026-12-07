@@ -10,6 +10,7 @@ use crate::scraper::scrape_options::ScrapeOptions;
 use crate::scraper::scrape_type::ScrapeType;
 use crate::scraper::scrapeables::request::request_page;
 use crate::utils::sanitize::sanitize_name;
+use crate::ecampus::base_url;
 
 #[derive(Debug)]
 pub struct IliasSubmissions {
@@ -32,7 +33,10 @@ impl Scrapeable for IliasSubmissions {
             .split("/")
             .last()
             .context("Invalid submission url")?;
-        let url = format!( "https://ecampus.uni-bonn.de/ilias.php?baseClass=ilexercisehandlergui&cmd=showOverview&ref_id={}&mode=all", object_id);
+        let url = base_url().join(&format!(
+            "ilias.php?baseClass=ilexercisehandlergui&cmd=showOverview&ref_id={}&mode=all",
+            object_id
+        ))?;
 
         let text = request_page(url.as_str(), client).await?;
         let document = scraper::Html::parse_document(&text);
@@ -41,7 +45,7 @@ impl Scrapeable for IliasSubmissions {
             self.order_index,
             self.parent,
             ScrapeType::Submissions,
-            url.parse().unwrap(),
+            url.clone(),
             self.name.clone(),
         );
 
@@ -74,13 +78,13 @@ impl Scrapeable for IliasSubmissions {
                     .to_string();
 
                 let child_name = sanitize_name(title);
-                Some(build_scrapeable(
+                build_scrapeable(
                     idx,
                     result.id.into(),
                     url,
                     child_name,
                     scrape_options,
-                ))
+                )
             })
             .collect();
 

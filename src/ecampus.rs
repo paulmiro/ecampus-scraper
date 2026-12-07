@@ -13,6 +13,11 @@ use crate::scraper::scraper::scrape_courses;
 use crate::tree::local_tree_node::LocalTreeNode;
 use crate::tree::tree_connector::{connect_trees, TreeConnectorNode};
 
+/// Root of the eCampus ILIAS installation; relative links are resolved against it.
+pub fn base_url() -> reqwest::Url {
+    reqwest::Url::parse("https://ecampus.uni-bonn.de/").unwrap()
+}
+
 #[derive(Clone, Debug)]
 pub struct Ecampus<AuthProviderType: AuthProvider + AuthProviderFactory> {
     pub courses: Vec<Course>,

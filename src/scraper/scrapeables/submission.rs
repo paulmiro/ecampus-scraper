@@ -79,13 +79,13 @@ impl Scrapeable for IliasSubmission {
                 // Submission files can contain the extension, remove this
                 let child_name = remove_extension(&child_name);
 
-                Some(build_scrapeable(
+                build_scrapeable(
                     idx,
                     result.id.into(),
                     url,
                     child_name.to_string(),
                     scrape_options,
-                ))
+                )
             })
             .collect();
 

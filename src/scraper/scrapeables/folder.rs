@@ -50,7 +50,7 @@ impl Scrapeable for IliasFolder {
         let links: Vec<Box<dyn Scrapeable + Send + Sync>> = extract_container_items(&document)
             .into_iter()
             .enumerate()
-            .map(|(idx, item)| {
+            .filter_map(|(idx, item)| {
                 build_scrapeable(
                     idx,
                     result.id.into(),

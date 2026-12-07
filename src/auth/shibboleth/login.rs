@@ -7,14 +7,13 @@ use std::sync::Arc;
 
 use crate::auth::shibboleth::credentials::Credentials;
 use crate::auth::shibboleth::session_store::{load_session, session_available, session_store};
+use crate::ecampus::base_url;
 
 use indicatif::{ProgressBar, ProgressStyle};
 
-const ECAMPUS_BASE_URL: &str = "https://ecampus.uni-bonn.de";
-
 async fn verify(client: &Client) -> Result<()> {
     let r = client
-        .get(format!("{ECAMPUS_BASE_URL}/ilias.php?baseClass=ildashboardgui"))
+        .get(base_url().join("ilias.php?baseClass=ildashboardgui").unwrap())
         .send()
         .await
         .context("Failed to send verification request")?;
@@ -144,7 +143,7 @@ pub async fn login(
         .build()
         .context("Could not build login client")?;
 
-    let base_url = Url::parse(ECAMPUS_BASE_URL).unwrap();
+    let base_url = base_url();
 
     let pb = ProgressBar::new(4);
     pb.set_style(

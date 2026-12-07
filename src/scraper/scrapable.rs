@@ -3,6 +3,7 @@ use reqwest::Client;
 use url::Url;
 use uuid::Uuid;
 
+use crate::ecampus::base_url;
 use crate::scraper::scrape_object::ScrapeObject;
 use crate::scraper::scrape_options::ScrapeOptions;
 use crate::scraper::scrape_type::ScrapeType;
@@ -50,23 +51,22 @@ impl Scrapeable for TransientScrapeable {
     }
 }
 
-fn fix_url(url: String) -> String {
-    if url.starts_with("https") {
-        return url;
-    }
-
-    format!("https://ecampus.uni-bonn.de/{}", url)
-}
-
+/// Builds the scrapeable for a link found on a page. Links that are not valid URLs are skipped.
 pub fn build_scrapeable(
     index: usize,
     parent: Option<Uuid>,
     url: String,
     name: String,
     _scrape_options: &ScrapeOptions,
-) -> Box<dyn Scrapeable + Send + Sync> {
-    let url = Url::parse(&fix_url(url)).unwrap();
+) -> Option<Box<dyn Scrapeable + Send + Sync>> {
+    let url = match base_url().join(&url) {
+        Ok(url) => url,
+        Err(e) => {
+            eprintln!("Skipping {}: invalid link {:?} ({})", name, url, e);
+            return None;
+        }
+    };
     let s_type = ScrapeType::from_url(&url);
 
-    s_type.get_scrapable(index, parent, url, name)
+    Some(s_type.get_scrapable(index, parent, url, name))
 }
