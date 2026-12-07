@@ -1,75 +1,58 @@
-use serde::Serialize;
-use serde_json::from_reader;
-use std::fs::{remove_file, File};
-use std::io::{stdin, BufReader, Write};
-use std::path::PathBuf;
+use anyhow::{Context, Result};
+use inquire::{Password, PasswordDisplayMode, Text};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
 
-#[derive(Serialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct Credentials {
     pub username: String,
     pub password: String,
 }
 
 impl Credentials {
-    fn ask_credentials(path_to_file: PathBuf) -> Credentials {
-        print!("Enter Uni-ID: ");
-        std::io::stdout().flush().unwrap();
+    fn ask(path: &Path) -> Result<Credentials> {
+        let username = Text::new("Uni-ID:")
+            .prompt()
+            .context("Failed to read Uni-ID")?;
+        let password = Password::new("Password:")
+            .with_display_mode(PasswordDisplayMode::Hidden)
+            .without_confirmation()
+            .prompt()
+            .context("Failed to read password")?;
 
-        let mut username = String::new();
-        // `read_line` returns `Result` of bytes read
-        stdin().read_line(&mut username).unwrap();
-        username = username.trim().to_string();
+        let credentials = Credentials {
+            username: username.trim().to_string(),
+            password,
+        };
 
-        print!("Enter Uni-ID password: ");
-        std::io::stdout().flush().unwrap();
+        let toml = toml::to_string(&credentials).context("Failed to serialize credentials")?;
+        std::fs::write(path, toml)
+            .with_context(|| format!("Failed to write credentials file {}", path.display()))?;
 
-        let mut password = String::new();
-        // `read_line` returns `Result` of bytes read
-        stdin().read_line(&mut password).unwrap();
-        password = password.trim().to_string();
-
-        let credentials = Credentials { username, password };
-
-        // Write to credentials file
-        let mut file = File::create_new(path_to_file.clone()).unwrap();
-        file.set_len(0).unwrap();
-        let json_str = serde_json::to_string(&credentials);
-        file.write_all(json_str.unwrap().as_bytes()).unwrap();
-
-        credentials
+        Ok(credentials)
     }
 
-    pub fn new(path_to_file: PathBuf) -> Credentials {
-        // open file as json
-        let file = File::open(path_to_file.clone());
-        if file.is_err() {
-            let message = format!("credentials file not found: {:?}", path_to_file.clone());
-            println!("{}", message);
+    /// Reads the credentials file, asking for credentials if it is missing or invalid.
+    pub fn load(path: &Path) -> Result<Credentials> {
+        let text = match std::fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                println!("Credentials file not found: {}", path.display());
+                return Self::ask(path);
+            }
+            Err(e) => {
+                return Err(e).with_context(|| {
+                    format!("Failed to read credentials file {}", path.display())
+                })
+            }
+        };
 
-            return Self::ask_credentials(path_to_file);
+        match toml::from_str(&text) {
+            Ok(credentials) => Ok(credentials),
+            Err(e) => {
+                println!("Invalid credentials file {}: {}", path.display(), e);
+                Self::ask(path)
+            }
         }
-        let file = file.unwrap();
-
-        let reader = BufReader::new(file);
-        let json: serde_json::Value = from_reader(reader).unwrap();
-
-        if json.get("username").is_none() {
-            remove_file(path_to_file.clone()).unwrap();
-            println!("username not found in credentials file");
-
-            return Self::ask_credentials(path_to_file);
-        }
-        if json.get("password").is_none() {
-            remove_file(path_to_file.clone()).unwrap();
-            println!("password not found in credentials file");
-
-            return Self::ask_credentials(path_to_file);
-        }
-
-        // get username and password from json
-        let username = json["username"].as_str().unwrap().to_string();
-        let password = json["password"].as_str().unwrap().to_string();
-
-        Credentials { username, password }
     }
 }

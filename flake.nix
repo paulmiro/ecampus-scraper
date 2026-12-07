@@ -101,14 +101,15 @@
                     };
                   };
                 };
-                description = "Configuration for config.json";
+                description = "Configuration written to config.toml";
               };
             };
 
             config = lib.mkIf cfg.enable {
               home.packages = [ self.packages.${pkgs.stdenv.hostPlatform.system}.default ];
 
-              xdg.configFile."ecampus-scraper/config.json".text = builtins.toJSON cfg.settings;
+              xdg.configFile."ecampus-scraper/config.toml".source =
+                (pkgs.formats.toml { }).generate "config.toml" cfg.settings;
             };
           };
       }

@@ -3,10 +3,7 @@ use reqwest::cookie::Jar;
 use reqwest::redirect::Policy;
 use reqwest::Url;
 use reqwest::Client;
-use serde_json::to_string;
 use std::collections::HashMap;
-use std::fs::File;
-use std::io::Write;
 use std::path::PathBuf;
 
 /// `cookie_header` is a `Cookie` request header value, e.g. "a=1; b=2".
@@ -19,24 +16,16 @@ pub fn session_store(cookie_header: &str, session_file: &PathBuf) -> Result<()> 
         })
         .collect();
 
-    let mut file = File::create(session_file).context("Could not create session file")?;
-    file.write_all(
-        to_string(&cookies)
-            .context("Could not serialize cookies")?
-            .as_bytes(),
-    )
-    .context("Could not write to session file")?;
+    let text = toml::to_string(&cookies).context("Could not serialize cookies")?;
+    std::fs::write(session_file, text).context("Could not write to session file")?;
 
     Ok(())
 }
 
-fn session_load_json(session_file: &PathBuf) -> Result<HashMap<String, String>> {
-    let file = File::open(session_file).context("Could not open session file")?;
+fn session_load(session_file: &PathBuf) -> Result<HashMap<String, String>> {
+    let text = std::fs::read_to_string(session_file).context("Could not open session file")?;
 
-    let cookies: HashMap<String, String> =
-        serde_json::from_reader(file).context("Could not read session file")?;
-
-    Ok(cookies)
+    toml::from_str(&text).context("Could not read session file")
 }
 
 pub fn load_session(
@@ -45,7 +34,7 @@ pub fn load_session(
     session_file: &PathBuf,
 ) -> Result<Client> {
     let url = Url::parse("https://ecampus.uni-bonn.de").unwrap();
-    let cookies = session_load_json(session_file)?;
+    let cookies = session_load(session_file)?;
 
     let jar = Jar::default();
     if print_cookies {
@@ -67,6 +56,5 @@ pub fn load_session(
 }
 
 pub fn session_available(session_file: &PathBuf) -> bool {
-    let file = File::open(session_file);
-    file.is_ok()
+    session_file.is_file()
 }

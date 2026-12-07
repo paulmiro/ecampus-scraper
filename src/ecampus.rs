@@ -31,7 +31,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
             Some(file) => file,
             None => get_config_dir()
                 .context("Could not get config directory")?
-                .join("config.json"),
+                .join("config.toml"),
         };
         // parent() of a bare filename is "", which joins as the current directory
         let config_dir = config_file
@@ -53,7 +53,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
             .collect();
 
         let auth_provider =
-            AuthProviderType::new(config_dir.clone(), config_dir.join("session.json"));
+            AuthProviderType::new(config_dir.clone(), config_dir.join("session.toml"))?;
 
         Ok(Ecampus {
             courses,

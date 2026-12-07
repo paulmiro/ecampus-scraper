@@ -20,18 +20,19 @@ pub struct Config {
 
 impl Config {
     pub fn load(file_path: &Path) -> Result<Config> {
-        let file = std::fs::File::open(file_path)
+        let text = std::fs::read_to_string(file_path)
             .with_context(|| format!("Could not open config file {}", file_path.display()))?;
-        let mut config: Config =
-            serde_json::from_reader(file).context("Failed to parse config.json")?;
+        let mut config: Config = toml::from_str(&text)
+            .with_context(|| format!("Failed to parse config file {}", file_path.display()))?;
         config.file = file_path.to_path_buf();
 
         Ok(config)
     }
 
     pub fn save(&self) -> Result<()> {
-        let file = std::fs::File::create(&self.file)?;
-        serde_json::to_writer_pretty(file, &self)?;
+        let text = toml::to_string_pretty(&self).context("Failed to serialize config")?;
+        std::fs::write(&self.file, text)
+            .with_context(|| format!("Failed to write config file {}", self.file.display()))?;
 
         Ok(())
     }

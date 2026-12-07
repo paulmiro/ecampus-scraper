@@ -12,5 +12,5 @@ pub trait AuthProvider: Send + Sync + Debug {
 }
 
 pub trait AuthProviderFactory: AuthProvider + Sized {
-    fn new(config_dir: PathBuf, session_file: PathBuf) -> Self;
+    fn new(config_dir: PathBuf, session_file: PathBuf) -> Result<Self>;
 }

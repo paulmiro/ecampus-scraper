@@ -15,7 +15,7 @@ use crate::tree::printable::Printable;
 #[command(name = "ecampus-scraper")]
 #[command(author, version, about)]
 pub struct Cli {
-    /// Path to config.json (credentials.json and session.json are stored next to it)
+    /// Path to config.toml (credentials.toml and session.toml are stored next to it)
     #[arg(long, value_name = "FILE")]
     pub config: Option<PathBuf>,
 

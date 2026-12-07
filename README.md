@@ -41,26 +41,24 @@ Commands:
   help    Print this message or the help of the given subcommand(s)
 
 Options:
-      --config <FILE>  Path to config.json (credentials.json and session.json are stored next to it)
+      --config <FILE>  Path to config.toml (credentials.toml and session.toml are stored next to it)
   -h, --help           Print help
   -V, --version        Print version
 ```
 
 ## Configuration
 
-The configuration is stored in a JSON file located at `~/.config/ecampus-scraper/config.json`. You can edit this file directly or use the CLI to manage your courses and settings.
+The configuration is stored in a TOML file located at `~/.config/ecampus-scraper/config.toml`. You can edit this file directly or use the CLI to manage your courses and settings.
 
-```jsonc
-{
-  "path": "<path_to_download_directory>",
-  "courses": [
-    {
-      "name": "<course_name>", // Directory and display name for the course
-      "id": 1234567 // ILIAS ref_id of the course or folder (the number in its URL)
-    }
-  ]
-}
+```toml
+path = "<path_to_download_directory>"
+
+[[courses]]
+name = "<course_name>" # Directory and display name for the course
+id = 1234567           # ILIAS ref_id of the course or folder (the number in its URL)
 ```
+
+On the first run you are asked for your Uni-ID and password. They are stored in plain text in `credentials.toml` next to the config file, and the login session is cached in `session.toml`.
 
 ## Nix Integration
 
@@ -68,7 +66,7 @@ This repository provides a nix Flake. You can use it either as a standard packag
 
 ### 1. Using the Home Manager Module (Recommended)
 
-This is the cleanest way to use ecampus-scraper. It handles both the package installation and the creation of `~/.config/ecampus-scraper/config.json`.
+This is the cleanest way to use ecampus-scraper. It handles both the package installation and the creation of `~/.config/ecampus-scraper/config.toml`.
 
 In your `flake.nix`:
 

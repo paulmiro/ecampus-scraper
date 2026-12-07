@@ -35,12 +35,12 @@ impl AuthProvider for ShibbolethAuthProvider {
 }
 
 impl AuthProviderFactory for ShibbolethAuthProvider {
-    fn new(config_dir: PathBuf, session_file: PathBuf) -> Self {
-        let credentials = Credentials::new(config_dir.join("credentials.json"));
+    fn new(config_dir: PathBuf, session_file: PathBuf) -> Result<Self> {
+        let credentials = Credentials::load(&config_dir.join("credentials.toml"))?;
 
-        ShibbolethAuthProvider {
+        Ok(ShibbolethAuthProvider {
             credentials,
             session_file,
-        }
+        })
     }
 }
