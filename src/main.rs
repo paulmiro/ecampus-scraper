@@ -1,6 +1,8 @@
 extern crate core;
 
 use crate::auth::shibboleth::provider::ShibbolethAuthProvider;
+use crate::cli::ilias_cli::Cli;
+use clap::Parser;
 use ilias::Ilias;
 
 mod auth;
@@ -14,9 +16,10 @@ mod utils;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let mut ilias = Ilias::<ShibbolethAuthProvider>::new()?;
+    let cli = Cli::parse();
+    let mut ilias = Ilias::<ShibbolethAuthProvider>::new(cli.config.clone())?;
 
-    ilias.handle_cli().await?;
+    ilias.handle_cli(cli).await?;
 
     Ok(())
 }

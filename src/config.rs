@@ -2,7 +2,10 @@ use anyhow::{Context, Result};
 use colored::{Color, Colorize};
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
-use std::{fmt, path::PathBuf};
+use std::{
+    fmt,
+    path::{Path, PathBuf},
+};
 
 use crate::course::Course;
 
@@ -10,21 +13,24 @@ use crate::course::Course;
 pub struct Config {
     pub path: PathBuf,
     pub courses: Vec<CourseConfig>,
+
+    #[serde(skip)]
+    file: PathBuf,
 }
 
 impl Config {
-    pub fn load() -> Result<Config> {
-        let dir = get_config_dir().context("Could not get config directory")?;
-        let file =
-            std::fs::File::open(dir.join("config.json")).context("Could not open config file.")?;
-        let config: Config =
+    pub fn load(file_path: &Path) -> Result<Config> {
+        let file = std::fs::File::open(file_path)
+            .with_context(|| format!("Could not open config file {}", file_path.display()))?;
+        let mut config: Config =
             serde_json::from_reader(file).context("Failed to parse config.json")?;
+        config.file = file_path.to_path_buf();
 
         Ok(config)
     }
 
     pub fn save(&self) -> Result<()> {
-        let file = std::fs::File::create(get_config_dir()?.join("config.json"))?;
+        let file = std::fs::File::create(&self.file)?;
         serde_json::to_writer_pretty(file, &self)?;
 
         Ok(())

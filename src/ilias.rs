@@ -21,16 +21,30 @@ pub struct Ilias<AuthProviderType: AuthProvider + AuthProviderFactory> {
     auth_provider: AuthProviderType,
 
     base_path: PathBuf,
+    pub config_file: PathBuf,
 }
 
 impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ilias<AuthProviderType> {
-    pub fn new() -> Result<Ilias<AuthProviderType>> {
-        let config_dir = get_config_dir().expect("Could not get config directory");
+    /// Credentials and session are stored next to the config file.
+    pub fn new(config_file: Option<PathBuf>) -> Result<Ilias<AuthProviderType>> {
+        let config_file = match config_file {
+            Some(file) => file,
+            None => get_config_dir()
+                .context("Could not get config directory")?
+                .join("config.json"),
+        };
+        // parent() of a bare filename is "", which joins as the current directory
+        let config_dir = config_file
+            .parent()
+            .context("Config file path has no parent directory")?
+            .to_path_buf();
 
         // Ensure the directory exists
-        create_dir_all(&config_dir).expect("Could not create config directory");
+        if !config_dir.as_os_str().is_empty() {
+            create_dir_all(&config_dir).context("Could not create config directory")?;
+        }
 
-        let config = Config::load().context("Failed to load configuration")?;
+        let config = Config::load(&config_file).context("Failed to load configuration")?;
 
         let courses = config
             .courses
@@ -46,6 +60,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ilias<AuthProviderTyp
             client: None,
             auth_provider,
             base_path: config.path,
+            config_file,
         })
     }
 
@@ -65,7 +80,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ilias<AuthProviderTyp
     }
 
     pub fn get_config(&self) -> Result<Config> {
-        Config::load().context("Failed to load configuration")
+        Config::load(&self.config_file).context("Failed to load configuration")
     }
 
     pub fn get_auth_provider(&self) -> &AuthProviderType {

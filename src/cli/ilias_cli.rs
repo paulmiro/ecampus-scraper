@@ -3,9 +3,10 @@ use clap::error::ErrorKind;
 use clap::{Parser, Subcommand, ValueEnum};
 use colored::{Color, Colorize};
 use inquire::Text;
+use std::path::PathBuf;
 
 use crate::auth::provider::{AuthProvider, AuthProviderFactory};
-use crate::config::{get_config_dir, CourseConfig};
+use crate::config::CourseConfig;
 use crate::ilias::Ilias;
 use crate::scraper::scrape_options::ScrapeOptions;
 use crate::tree::printable::Printable;
@@ -14,6 +15,10 @@ use crate::tree::printable::Printable;
 #[command(name = "ilias")]
 #[command(author, version, about)]
 pub struct Cli {
+    /// Path to config.json (credentials.json and session.json are stored next to it)
+    #[arg(long, value_name = "FILE")]
+    pub config: Option<PathBuf>,
+
     #[command(subcommand)]
     pub command: Option<Commands>,
 }
@@ -243,8 +248,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ilias<AuthProviderTyp
             }
             Commands::Config { command } => match command {
                 ConfigCommands::Path => {
-                    let config_path = get_config_dir()?.join("config.json");
-                    println!("Configuration file path: {}", config_path.display());
+                    println!("Configuration file path: {}", self.config_file.display());
                 }
                 ConfigCommands::Show => {
                     let config = self.get_config()?;
@@ -326,9 +330,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ilias<AuthProviderTyp
         Ok(())
     }
 
-    pub async fn handle_cli(&mut self) -> Result<()> {
-        let cli = Cli::parse();
-
+    pub async fn handle_cli(&mut self, cli: Cli) -> Result<()> {
         match &cli.command {
             Some(Commands::Cli) => {
                 self.execute_command(&Commands::Cli).await?;
