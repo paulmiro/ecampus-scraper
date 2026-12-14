@@ -1,5 +1,7 @@
 # ecampus-scraper
 
+English | [Deutsch](README.de.md)
+
 A tool for downloading course data from [eCampus](https://ecampus.uni-bonn.de), the ILIAS learning management system of the University of Bonn.
 
 Forked from [FelixSmtt/iliasScraper](https://github.com/FelixSmtt/iliasScraper), which targets the ILIAS instance of KIT.
@@ -8,7 +10,7 @@ Forked from [FelixSmtt/iliasScraper](https://github.com/FelixSmtt/iliasScraper),
 
 This tool can download:
 - Course Contents (descriptions, embedded images)
-- Files and Folders (e.g. Slides, 
+- Files and Folders (slides, exercise sheets, lecture notes, videos, etc.)
 - Data from linked Groups (only if you have joined it)
 - Forums
 - OpenCast Videos
@@ -16,6 +18,7 @@ This tool can download:
 
 Not (yet) supported:
 - Files from linked sources (e.g. Sciebo)
+- Types of contents that I haven't found in my own courses yet. Feel free to open an issue or pull request if you find something here. 
 
 ## Installation
 
