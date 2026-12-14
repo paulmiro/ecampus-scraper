@@ -10,6 +10,7 @@ use crate::scraper::scrape_type::ScrapeType;
 use crate::scraper::scrapeables::description::save_description;
 use crate::scraper::scrapeables::forum::save_thread;
 use crate::tree::downloadable::{Downloadable, download_file, save_link};
+use crate::tree::hls::download_hls;
 use crate::tree::linkable::Linkable;
 use crate::tree::printable::Printable;
 use crate::tree::tree_comparer::{ComparableTreeNode, compare_trees};
@@ -85,6 +86,13 @@ impl Downloadable<ScrapeObject> for ScrapeObject {
                     self.get_name(),
                 )
                 .await?;
+            } else if self.item_type.eq(&ScrapeType::Video) {
+                println!(
+                    ">> Downloading video {} to {:?}",
+                    self.get_name().color(self.get_color(1)),
+                    path
+                );
+                download_hls(client, url, self.get_name(), path).await?
             } else {
                 println!(
                     ">> Downloading {} to {:?}",

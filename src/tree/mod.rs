@@ -8,5 +8,6 @@ pub mod printable;
 pub mod tree_comparer;
 pub mod tree_connector;
 
+mod hls;
 mod linkable;
 pub(crate) mod tree_node;
