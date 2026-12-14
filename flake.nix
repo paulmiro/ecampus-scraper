@@ -103,8 +103,8 @@
                             };
                             videos = lib.mkOption {
                               type = lib.types.bool;
-                              default = false;
-                              description = "Download the course's videos, as if --videos was given";
+                              default = true;
+                              description = "Download the course's videos; --no-videos skips them for all courses";
                             };
                           };
                         }

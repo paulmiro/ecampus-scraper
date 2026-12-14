@@ -149,9 +149,17 @@ pub struct CourseConfig {
     pub id: u32,
     /// Directory the course is downloaded into; absolute or starting with `~/`
     pub path: PathBuf,
-    /// Download videos, as if `--videos` was given
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    /// Download videos, unless `--no-videos` is given; on if missing
+    #[serde(default = "videos_default", skip_serializing_if = "is_videos_default")]
     pub videos: bool,
+}
+
+fn videos_default() -> bool {
+    true
+}
+
+fn is_videos_default(videos: &bool) -> bool {
+    *videos
 }
 
 impl CourseConfig {
@@ -285,7 +293,7 @@ mod tests {
                     name: Some(name.to_string()),
                     id: *id,
                     path: PathBuf::from("/courses"),
-                    videos: false,
+                    videos: true,
                 })
                 .collect(),
             file: PathBuf::new(),
@@ -302,6 +310,23 @@ mod tests {
         assert_eq!(
             toml::to_string(&config).unwrap(),
             "[[courses]]\nid = 7\npath = \"/a\"\n"
+        );
+    }
+
+    #[test]
+    fn videos_are_on_unless_turned_off() {
+        let text = "[[courses]]\nid = 7\npath = \"/a\"\n\n\
+                    [[courses]]\nid = 8\npath = \"/b\"\nvideos = false\n\n\
+                    [[courses]]\nid = 9\npath = \"/c\"\nvideos = true\n";
+        let config: Config = toml::from_str(text).unwrap();
+
+        assert_eq!(
+            config.courses.iter().map(|c| c.videos).collect::<Vec<_>>(),
+            vec![true, false, true]
+        );
+        assert_eq!(
+            toml::to_string(&config).unwrap(),
+            text.replace("\nvideos = true\n", "\n")
         );
     }
 

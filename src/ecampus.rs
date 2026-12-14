@@ -329,7 +329,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
                 name: Some(choice.name.clone()),
                 id: choice.key,
                 path: path.join(sanitize_name(choice.name.clone())),
-                videos: false,
+                videos: true,
             })?;
             added.push(choice.name.clone());
         }

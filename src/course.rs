@@ -55,7 +55,7 @@ pub(crate) struct Course {
     pub(crate) id: u32,
     /// Directory the course's contents are downloaded into
     pub(crate) path: PathBuf,
-    /// Whether videos are downloaded even without `--videos`
+    /// Whether videos are downloaded, unless `--no-videos` is given
     pub(crate) videos: bool,
 }
 
@@ -69,10 +69,10 @@ impl Course {
         }
     }
 
-    /// `options` with videos turned on if the course includes them.
+    /// `options` with videos turned off if the course does not include them.
     pub(crate) fn scrape_options(&self, options: &ScrapeOptions) -> ScrapeOptions {
         ScrapeOptions {
-            videos: options.videos || self.videos,
+            videos: options.videos && self.videos,
             ..options.clone()
         }
     }

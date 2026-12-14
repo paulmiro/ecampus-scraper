@@ -33,10 +33,9 @@ pub struct ScrapeArgs {
     /// Enable verbose logging
     #[arg(short, long)]
     verbose: bool,
-    /// Include videos, also for courses whose config does not; with `download --save`, saved to the config
-    /// Include videos
+    /// Skip videos, also for courses whose config includes them; with `download --save`, saved to the config
     #[arg(long)]
-    videos: bool,
+    no_videos: bool,
 }
 
 #[derive(Args, Debug)]
@@ -162,9 +161,9 @@ pub enum ConfigCoursesCommands {
         #[arg(long)]
         name: Option<String>,
 
-        /// Always download the course's videos, as if `--videos` was given
+        /// Never download the course's videos, as if `--no-videos` was given
         #[arg(long)]
-        videos: bool,
+        no_videos: bool,
     },
 
     /// Remove a course
@@ -205,7 +204,7 @@ pub enum ConfigCoursesCommands {
 impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderType> {
     fn scrape_options(&self, args: &ScrapeArgs) -> ScrapeOptions {
         ScrapeOptions {
-            videos: args.videos,
+            videos: !args.no_videos,
             verbose: args.verbose,
             auth: self.get_auth_provider().arc_clone(),
         }
@@ -282,14 +281,14 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
                     id,
                     path,
                     name,
-                    videos,
+                    no_videos,
                 } => {
                     let mut config = self.get_config_or_default()?;
                     let course = CourseConfig {
                         name,
                         id,
                         path: absolute_path(&path)?,
-                        videos,
+                        videos: !no_videos,
                     };
                     let display_name = course.display_name();
 
