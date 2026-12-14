@@ -149,6 +149,9 @@ pub struct CourseConfig {
     pub id: u32,
     /// Directory the course is downloaded into; absolute or starting with `~/`
     pub path: PathBuf,
+    /// Download videos, as if `--videos` was given
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub videos: bool,
 }
 
 impl CourseConfig {
@@ -166,7 +169,7 @@ impl CourseConfig {
             )
         })?;
 
-        Ok(Course::new(self.display_name(), self.id, path))
+        Ok(Course::new(self.display_name(), self.id, path, self.videos))
     }
 }
 
@@ -282,6 +285,7 @@ mod tests {
                     name: Some(name.to_string()),
                     id: *id,
                     path: PathBuf::from("/courses"),
+                    videos: false,
                 })
                 .collect(),
             file: PathBuf::new(),

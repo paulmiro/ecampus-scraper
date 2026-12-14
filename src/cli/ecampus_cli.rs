@@ -33,7 +33,7 @@ pub struct ScrapeArgs {
     /// Enable verbose logging
     #[arg(short, long)]
     verbose: bool,
-
+    /// Include videos, also for courses whose config does not; with `download --save`, saved to the config
     /// Include videos
     #[arg(long)]
     videos: bool,
@@ -161,6 +161,10 @@ pub enum ConfigCoursesCommands {
         /// Course name, shown in output and usable instead of the ID in other commands
         #[arg(long)]
         name: Option<String>,
+
+        /// Always download the course's videos, as if `--videos` was given
+        #[arg(long)]
+        videos: bool,
     },
 
     /// Remove a course
@@ -274,12 +278,18 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
                         );
                     }
                 }
-                ConfigCoursesCommands::Add { id, path, name } => {
+                ConfigCoursesCommands::Add {
+                    id,
+                    path,
+                    name,
+                    videos,
+                } => {
                     let mut config = self.get_config_or_default()?;
                     let course = CourseConfig {
                         name,
                         id,
                         path: absolute_path(&path)?,
+                        videos,
                     };
                     let display_name = course.display_name();
 

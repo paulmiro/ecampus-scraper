@@ -54,11 +54,26 @@ pub(crate) struct Course {
     pub(crate) id: u32,
     /// Directory the course's contents are downloaded into
     pub(crate) path: PathBuf,
+    /// Whether videos are downloaded even without `--videos`
+    pub(crate) videos: bool,
 }
 
 impl Course {
-    pub(crate) fn new(name: String, id: u32, path: PathBuf) -> Course {
-        Course { name, id, path }
+    pub(crate) fn new(name: String, id: u32, path: PathBuf, videos: bool) -> Course {
+        Course {
+            name,
+            id,
+            path,
+            videos,
+        }
+    }
+
+    /// `options` with videos turned on if the course includes them.
+    pub(crate) fn scrape_options(&self, options: &ScrapeOptions) -> ScrapeOptions {
+        ScrapeOptions {
+            videos: options.videos || self.videos,
+            ..options.clone()
+        }
     }
 
     pub fn get_root_url(&self) -> Result<Url> {

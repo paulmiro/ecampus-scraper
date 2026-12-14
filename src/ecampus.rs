@@ -118,7 +118,11 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
         let scraped = scrape_courses(&client, courses.iter().collect(), options).await;
         let mut not_updated = Vec::new();
         for (course, root) in scraped {
-            not_updated.extend(course.sync(&client, root, options, sync_options).await?);
+            not_updated.extend(
+                course
+                    .sync(&client, root, &course.scrape_options(options), sync_options)
+                    .await?,
+            );
         }
 
         if !not_updated.is_empty() {
@@ -161,7 +165,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
         sync_options: &SyncOptions,
     ) -> Result<()> {
         let path = absolute_path(path)?;
-        let mut course = Course::new(id.to_string(), id, path);
+        let mut course = Course::new(id.to_string(), id, path, options.videos);
 
         let name = match name {
             Some(name) => Some(name),
@@ -187,6 +191,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
                 name,
                 id,
                 path: course.path.clone(),
+                videos: course.videos,
             })?;
             Some(config)
         } else {
@@ -324,6 +329,7 @@ impl<AuthProviderType: AuthProvider + AuthProviderFactory> Ecampus<AuthProviderT
                 name: Some(choice.name.clone()),
                 id: choice.key,
                 path: path.join(sanitize_name(choice.name.clone())),
+                videos: false,
             })?;
             added.push(choice.name.clone());
         }

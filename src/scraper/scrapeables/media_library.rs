@@ -50,39 +50,11 @@ impl Scrapeable for IliasMediaLibrary {
         let text = request_page(async_url.as_str(), client).await?;
         let document = scraper::Html::parse_document(&text);
 
-        let table_selector = selector("table.table>tbody>tr")?;
-
-        let links: Vec<Box<dyn Scrapeable + Send + Sync>> = document
-            .select(&table_selector)
+        let links: Vec<Box<dyn Scrapeable + Send + Sync>> = parse_episodes(&document)?
+            .into_iter()
             .enumerate()
-            .filter_map(|(idx, link)| {
-                // get url
-                let buttons_selector =
-                    scraper::Selector::parse("div.btn-group-vertical > a").ok()?;
-                let buttons = link.select(&buttons_selector).last()?;
-                let url = String::from(buttons.value().attr("href")?);
-
-                // make file name
-                let title_selector = scraper::Selector::parse("td.std.small").ok()?;
-                let title_name = link
-                    .select(&title_selector)
-                    .nth(2)?
-                    .text()
-                    .collect::<Vec<_>>()
-                    .join("");
-                let date = link
-                    .select(&title_selector)
-                    .nth(5)?
-                    .text()
-                    .collect::<Vec<_>>()
-                    .join("");
-
-                let title = format!(
-                    "{} ({})",
-                    sanitize_name(title_name).trim(),
-                    sanitize_name(date.trim().to_owned()).trim()
-                );
-                build_scrapeable(idx, result.id.into(), url, title, None, scrape_options)
+            .filter_map(|(idx, (url, name))| {
+                build_scrapeable(idx, result.id.into(), url, name, None, scrape_options)
             })
             .collect();
 
@@ -91,5 +63,96 @@ impl Scrapeable for IliasMediaLibrary {
 
     fn get_url(&self) -> Url {
         self.url.clone()
+    }
+}
+
+/// The player link and file name of each episode in the table of a series.
+fn parse_episodes(document: &scraper::Html) -> Result<Vec<(String, String)>> {
+    let row_selector = selector("table.table>tbody>tr")?;
+    let button_selector = selector("div.btn-group-vertical > a")?;
+    let cell_selector = selector("td.std.small")?;
+    let text = |cell: Option<scraper::ElementRef>| {
+        let text = cell.map(|cell| cell.text().collect::<String>());
+        sanitize_name(text.unwrap_or_default()).trim().to_string()
+    };
+
+    let episodes: Vec<(String, String, String)> = document
+        .select(&row_selector)
+        .filter_map(|row| {
+            let url = row.select(&button_selector).last()?.value().attr("href")?;
+            let title = text(row.select(&cell_selector).nth(2));
+            let date = text(row.select(&cell_selector).nth(5));
+            Some((url.to_string(), title, date))
+        })
+        .collect();
+
+    // the date only tells apart episodes that have the same title, as it can change
+    // when an episode is reprocessed, which would download it again
+    let names = episodes.iter().map(|(_, title, date)| {
+        let shared = episodes
+            .iter()
+            .filter(|(_, other, _)| other.to_lowercase() == title.to_lowercase())
+            .count()
+            > 1;
+        match (title.is_empty(), shared && !date.is_empty()) {
+            (true, _) => date.clone(),
+            (false, true) => format!("{} ({})", title, date),
+            (false, false) => title.clone(),
+        }
+    });
+
+    Ok(episodes
+        .iter()
+        .zip(names)
+        .map(|((url, _, _), name)| (url.clone(), name))
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(eid: &str, title: &str, date: &str) -> String {
+        format!(
+            r#"<tr><td class="std small"><img></td>
+            <td class="std small"><div class="btn-group-vertical"><a href="ilias.php?cmd=streamVideo&amp;eid={}">Abspielen</a></div></td>
+            <td class="std small"> {} <br> </td><td class="std small"></td><td class="std small"></td>
+            <td class="std small"> {} </td><td class=" small text-right"></td></tr>"#,
+            eid, title, date
+        )
+    }
+
+    #[test]
+    fn names_episodes_by_title_and_date_only_if_needed() {
+        let html = format!(
+            r#"<table class="table"><tbody>{}{}{}{}</tbody></table>"#,
+            row("a", "astro121_8_Teil_I", "14.12.2026 11:32:07"),
+            row("b", "Vorlesung", "21.10.2026 10:15:00"),
+            row("c", "vorlesung", "28.10.2026 10:15:00"),
+            row("d", "", "04.11.2026 10:15:00"),
+        );
+        let episodes = parse_episodes(&scraper::Html::parse_document(&html)).unwrap();
+
+        assert_eq!(
+            episodes,
+            vec![
+                (
+                    "ilias.php?cmd=streamVideo&eid=a".to_string(),
+                    "astro121_8_Teil_I".to_string()
+                ),
+                (
+                    "ilias.php?cmd=streamVideo&eid=b".to_string(),
+                    "Vorlesung (21.10.2026 10-15-00)".to_string()
+                ),
+                (
+                    "ilias.php?cmd=streamVideo&eid=c".to_string(),
+                    "vorlesung (28.10.2026 10-15-00)".to_string()
+                ),
+                (
+                    "ilias.php?cmd=streamVideo&eid=d".to_string(),
+                    "04.11.2026 10-15-00".to_string()
+                ),
+            ]
+        );
     }
 }

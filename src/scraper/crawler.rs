@@ -20,11 +20,11 @@ pub async fn scrape_courses<'a>(
     courses: Vec<&'a Course>,
     opts: &ScrapeOptions,
 ) -> Vec<(&'a Course, ScrapeObject)> {
-    let roots: Vec<Box<dyn Scrapeable>> = courses
+    let roots: Vec<(Box<dyn Scrapeable>, ScrapeOptions)> = courses
         .iter()
         .enumerate()
         .filter_map(|(index, course)| match course.build_remote_root(index) {
-            Ok(root) => Some(root),
+            Ok(root) => Some((root, course.scrape_options(opts))),
             Err(e) => {
                 eprintln!("Skipping course {}: {:?}", course.name, e);
                 None
@@ -43,7 +43,7 @@ pub async fn scrape_courses<'a>(
     .color(Color::Blue);
     println!("{}", output);
 
-    let scraped_roots = scrape_trees(client.clone(), roots, opts.clone()).await;
+    let scraped_roots = scrape_trees(client.clone(), roots).await;
 
     scraped_roots
         .into_iter()
@@ -58,12 +58,11 @@ pub async fn scrape_courses<'a>(
 
 async fn scrape_trees(
     client: Client,
-    roots: Vec<Box<dyn Scrapeable>>,
-    opts: ScrapeOptions,
+    roots: Vec<(Box<dyn Scrapeable>, ScrapeOptions)>,
 ) -> Vec<ScrapeObject> {
     let start = Instant::now();
 
-    let nodes = scrape_all_nodes(client, roots, opts).await;
+    let nodes = scrape_all_nodes(client, roots).await;
     let tree = build_tree(nodes);
 
     println!(">> Scraped in {:.1?}", start.elapsed());
@@ -71,20 +70,17 @@ async fn scrape_trees(
     tree
 }
 
-/// Scrapes the roots and, breadth first, everything below them.
+/// Scrapes the roots and, breadth first, everything below them, each with the options of its root.
 async fn scrape_all_nodes(
     client: Client,
-    roots: Vec<Box<dyn Scrapeable>>,
-    opts: ScrapeOptions,
+    roots: Vec<(Box<dyn Scrapeable>, ScrapeOptions)>,
 ) -> HashMap<Uuid, ScrapeObject> {
     let client = Arc::new(client);
-    let opts = Arc::new(opts);
     let semaphore = Arc::new(Semaphore::new(MAX_CONCURRENT_REQUESTS));
 
     let mut tasks = JoinSet::new();
-    let spawn = |tasks: &mut JoinSet<_>, item: Box<dyn Scrapeable>| {
+    let spawn = |tasks: &mut JoinSet<_>, item: Box<dyn Scrapeable>, opts: Arc<ScrapeOptions>| {
         let client = client.clone();
-        let opts = opts.clone();
         let semaphore = semaphore.clone();
 
         tasks.spawn(async move {
@@ -92,24 +88,24 @@ async fn scrape_all_nodes(
                 Ok(_permit) => item.scrape(&client, &opts).await,
                 Err(e) => Err(e.into()),
             };
-            (item.get_url(), result)
+            (item.get_url(), opts, result)
         });
     };
 
-    for root in roots {
-        spawn(&mut tasks, root);
+    for (root, opts) in roots {
+        spawn(&mut tasks, root, Arc::new(opts));
     }
 
     let mut nodes = HashMap::new();
     while let Some(joined) = tasks.join_next().await {
         match joined {
-            Ok((_, Ok((node, children)))) => {
+            Ok((_, opts, Ok((node, children)))) => {
                 nodes.insert(node.id, node);
                 for child in children {
-                    spawn(&mut tasks, child);
+                    spawn(&mut tasks, child, opts.clone());
                 }
             }
-            Ok((url, Err(e))) => eprintln!("Error scraping {}: {:?}", url, e),
+            Ok((url, _, Err(e))) => eprintln!("Error scraping {}: {:?}", url, e),
             Err(e) => eprintln!("Scraping task failed: {}", e),
         }
     }

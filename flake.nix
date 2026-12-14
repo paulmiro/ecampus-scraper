@@ -101,6 +101,11 @@
                               type = lib.types.str;
                               description = "Directory to download the course's contents into; absolute or starting with ~/";
                             };
+                            videos = lib.mkOption {
+                              type = lib.types.bool;
+                              default = false;
+                              description = "Download the course's videos, as if --videos was given";
+                            };
                           };
                         }
                       );
