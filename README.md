@@ -4,6 +4,18 @@ A tool for downloading course data from [eCampus](https://ecampus.uni-bonn.de), 
 
 Forked from [FelixSmtt/iliasScraper](https://github.com/FelixSmtt/iliasScraper), which targets the ILIAS instance of KIT.
 
+## Features
+
+This tool can download:
+- Course Contents (descriptions, embedded images)
+- Files and Folders (e.g. Slides, 
+- Data from linked Groups (only if you have joined it)
+- Forums
+- OpenCast Videos
+- Tests (only if you have finished it at least once)
+
+Not (yet) supported:
+- Files from linked sources (e.g. Sciebo)
 
 ## Installation
 
@@ -33,6 +45,7 @@ nix run github:paulmiro/ecampus-scraper -- [COMMAND]
 ```sh
 ecampus-scraper login    # asks for uni-id and password, and saves the credentials to disk
 ecampus-scraper download 1234567 "~/University/Linear Algebra"    # download course data once
+ecampus-scraper download 1234567 "~/University/Linear Algebra" --no-videos    # same as above, but skip all videos
 ecampus-scraper config course add 1234567 "~/University/Linear Algebra"    # add a course to the configuration
 ecampus-scraper sync    # update all courses in the config
 ecampus-scraper sync 1234567    # update only one course
@@ -45,9 +58,10 @@ You can edit this file directly or use the CLI to manage your courses and settin
 
 ```toml
 [[courses]]
-name = "Linear Algebra" # cosmetic name
-id = 1234567 # ID of the course or folder, or its URL
-path = "~/University/Linear Algebra" # path to download into
+name = "Linear Algebra"    # cosmetic name
+id = 1234567    # ID of the course or folder, or its URL
+path = "~/University/Linear Algebra"    # path to download into
+videos = true    # set to false to skip downloading videos
 ```
 
 ### Updating Files
