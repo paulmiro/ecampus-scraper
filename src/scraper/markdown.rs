@@ -153,10 +153,39 @@ fn converter(base: Url, images: Arc<Mutex<Vec<(Url, String)>>>) -> HtmlToMarkdow
                 }
             },
         )
+        // markdown has no syntax for these, but renders the HTML tags
+        .add_handler(
+            vec!["sup", "sub"],
+            |handlers: &dyn Handlers, element: &Element| {
+                let content = handlers.walk_children_content(element.node, element.context);
+                let inner = content.trim();
+                if inner.is_empty() {
+                    return Some(HandlerResult::from(content));
+                }
+                // spaces stay outside of the tags, as markdown would not show them inside
+                let start = if content.starts_with(char::is_whitespace) {
+                    " "
+                } else {
+                    ""
+                };
+                let end = if content.ends_with(char::is_whitespace) {
+                    " "
+                } else {
+                    ""
+                };
+                Some(HandlerResult::from(format!(
+                    "{start}<{0}>{inner}</{0}>{end}",
+                    element.tag
+                )))
+            },
+        )
         .add_handler(vec!["table"], table_handler)
         .add_handler(vec!["img"], move |_: &dyn Handlers, element: &Element| {
             let src = element.node.attr("src")?;
             let url = base.join(&src).ok()?;
+            if let Some(symbol) = solution_symbol(&url) {
+                return Some(HandlerResult::from(symbol.to_string()));
+            }
             let alt = element
                 .node
                 .attr("alt")
@@ -245,6 +274,19 @@ fn table_cell(markdown: &str) -> String {
         .collect::<Vec<_>>()
         .join("<br>")
         .replace('|', "\\|")
+}
+
+/// Text for the images ILIAS marks selected and correct answers with in test results.
+fn solution_symbol(url: &Url) -> Option<&'static str> {
+    match url.path_segments()?.next_back()? {
+        "radiobutton_checked.png" => Some("(x)"),
+        "radiobutton_unchecked.png" => Some("( )"),
+        "checkbox_checked.png" => Some("[x]"),
+        "checkbox_unchecked.png" => Some("[ ]"),
+        "icon_ok.svg" => Some("✓"),
+        "icon_not_ok.svg" => Some("✗"),
+        _ => None,
+    }
 }
 
 /// A file name for an image, e.g. `mm_123_photo.png` for `…/mobs/mm_123/photo.png?token`.

@@ -15,6 +15,8 @@ pub enum ScrapeType {
     Video,
     Calender,
     Description,
+    /// A test, of which the questions and answers are saved once it has results
+    Test,
     Ignore,
 }
 
@@ -33,6 +35,7 @@ impl ScrapeType {
             ScrapeType::Video => Color::Red,
             ScrapeType::Calender => Color::Green,
             ScrapeType::Description => Color::Green,
+            ScrapeType::Test => Color::Yellow,
             ScrapeType::Ignore => Color::Green,
         }
     }
@@ -47,6 +50,7 @@ impl ScrapeType {
             "frm" => ScrapeType::Forum,
             "exc" => ScrapeType::Submissions,
             "book" => ScrapeType::Calender,
+            "tst" => ScrapeType::Test,
             "svy" => ScrapeType::Ignore, // Survey Block
             _ => {
                 eprintln!(
@@ -67,6 +71,7 @@ impl ScrapeType {
             "calldirectlink" => ScrapeType::Link,
             "callLink" => ScrapeType::Link,
             "streamVideo" => ScrapeType::Video,
+            "testScreen" => ScrapeType::Test,
             _ => ScrapeType::LinkLibrary,
         }
     }

@@ -16,6 +16,7 @@ use crate::scraper::scrapeables::description::save_description;
 use crate::scraper::scrapeables::folder::{is_registration_page, page_title};
 use crate::scraper::scrapeables::forum::update_thread;
 use crate::scraper::scrapeables::request::request_page_with_url;
+use crate::scraper::scrapeables::test::{TestFile, save_test};
 use crate::tree::downloadable::Downloadable;
 use crate::tree::local_tree_handler::build_tree;
 use crate::tree::local_tree_node::LocalTreeNode;
@@ -149,6 +150,9 @@ impl Course {
                         update_thread(client, &node.url, node.revision.as_deref(), dir, &node.name)
                             .await
                     }
+                    ScrapeType::Test => save_test(client, &node.url, dir, &node.name)
+                        .await
+                        .map(|saved| saved == TestFile::Written),
                     ScrapeType::File => {
                         let Some(revision) = node.revision.as_deref() else {
                             continue;
@@ -234,7 +238,10 @@ fn existing_items<'a>(
         } else if !local_child.is_folder
             && matches!(
                 child.item_type,
-                ScrapeType::Description | ScrapeType::ForumThread | ScrapeType::File
+                ScrapeType::Description
+                    | ScrapeType::ForumThread
+                    | ScrapeType::File
+                    | ScrapeType::Test
             )
         {
             out.push((child, local_child.path.clone()));

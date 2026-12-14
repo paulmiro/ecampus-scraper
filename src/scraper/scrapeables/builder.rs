@@ -104,6 +104,14 @@ impl ScrapeType {
                 name,
                 revision,
             }),
+            ScrapeType::Test => Box::new(TransientScrapeable {
+                order_index,
+                parent,
+                item_type: ScrapeType::Test,
+                url,
+                name: format!("{}.md", name),
+                revision,
+            }),
             ScrapeType::Ignore => Box::new(TransientScrapeable {
                 order_index,
                 parent,

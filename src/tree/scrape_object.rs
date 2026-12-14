@@ -9,6 +9,7 @@ use crate::scraper::scrape_options::ScrapeOptions;
 use crate::scraper::scrape_type::ScrapeType;
 use crate::scraper::scrapeables::description::save_description;
 use crate::scraper::scrapeables::forum::save_thread;
+use crate::scraper::scrapeables::test::{TestFile, save_test};
 use crate::tree::downloadable::{Downloadable, download_file, save_link};
 use crate::tree::hls::download_hls;
 use crate::tree::linkable::Linkable;
@@ -86,6 +87,17 @@ impl Downloadable<ScrapeObject> for ScrapeObject {
                     self.get_name(),
                 )
                 .await?;
+            } else if self.item_type.eq(&ScrapeType::Test) {
+                match save_test(client, &url, &path, self.get_name()).await? {
+                    TestFile::Written => {
+                        println!(">> Saved test {} to {:?}", self.get_name(), path)
+                    }
+                    TestFile::Unchanged => {}
+                    TestFile::NoResults => println!(
+                        ">> Skipping test {}: it can be saved once you have finished a run of it",
+                        self.get_name()
+                    ),
+                }
             } else if self.item_type.eq(&ScrapeType::Video) {
                 println!(
                     ">> Downloading video {} to {:?}",
@@ -112,6 +124,7 @@ impl Downloadable<ScrapeObject> for ScrapeObject {
             || self.item_type.eq(&ScrapeType::Link)
             || self.item_type.eq(&ScrapeType::Description)
             || self.item_type.eq(&ScrapeType::ForumThread)
+            || self.item_type.eq(&ScrapeType::Test)
             || scrape_options.videos && self.item_type.eq(&ScrapeType::Video)
     }
 }

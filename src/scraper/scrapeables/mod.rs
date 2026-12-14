@@ -10,4 +10,5 @@ mod media_library;
 pub(crate) mod request;
 mod submission;
 mod submissions;
+pub(crate) mod test;
 mod video;
